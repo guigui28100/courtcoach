@@ -162,6 +162,7 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
   const [hist, setHist] = useState<Snap[]>([]);
   const [menu, setMenu] = useState(false);
   const [view3d, setView3d] = useState(false);
+  const [answered, setAnswered] = useState<number | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const setup = m.setup;
   const court = courtOf(setup);
@@ -280,7 +281,7 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
           ref={svg}
           viewBox={`${VB.x} ${VB.y} ${VB.w} ${VB.h}`}
           className="mx-auto block w-full select-none rounded-lg bg-[#c8643c]"
-          style={{ touchAction: "none", maxHeight: "calc(100dvh - 20rem)", minHeight: 320 }}
+          style={{ touchAction: "none", maxHeight: "calc(100dvh - 31rem)", minHeight: 260 }}
           onPointerDown={onTap}
           role="img"
           aria-label="Terrain de tennis : touche l'endroit où la balle rebondit"
@@ -319,14 +320,19 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
             <button className="min-h-9 rounded border border-line px-2 text-xs" onClick={() => setView3d(true)}>🎬 Revoir en 3D</button>
             <button className="min-h-9 rounded border border-line px-2 text-xs" onClick={() => edit((p) => ({ ...p, w: other(p.w), by: p.k === "df" || p.k === "ace" ? p.by : other(p.by), k: p.k === "ace" || p.k === "df" ? "win" : p.k }))}>↔ Inverser</button>
           </div>
-          {lp.k !== "ace" && lp.k !== "df" && (
-            <div className="mt-1 flex flex-wrap gap-1">
-              <span className="text-xs text-muted">Fin du point :</span>
-              {([["win", "🏆 Coup gagnant"], ["fe", "Faute provoquée"], ["ue", "Faute directe"]] as const).map(([k, l]) => (
-                <button key={k} className={"min-h-9 rounded-full border px-2 text-xs " + (lp.k === k ? "border-ink bg-ink text-white" : "border-line")} onClick={() => edit((p) => setEnding(p, k))}>{l}</button>
-              ))}
-            </div>
-          )}
+          <div className={"mt-2 rounded-lg border-2 p-2 " + (answered === last ? "border-green-600" : "border-[#d9822b] bg-[#fff6ea]")}>
+            <div className="mb-1.5 font-semibold">Le point s'est-il terminé par un coup gagnant ?</div>
+            {lp.k === "ace" || lp.k === "df" ? (
+              <p>{lp.k === "ace" ? "🏆 Oui : c'est un ace (coup gagnant)." : "Non : double faute."}</p>
+            ) : (
+              <div className="grid grid-cols-3 gap-1.5">
+                {([["win", "🏆 Oui, coup gagnant"], ["fe", "Non : faute provoquée"], ["ue", "Non : faute directe"]] as const).map(([k, l]) => (
+                  <button key={k} aria-pressed={lp.k === k && answered === last} className={"min-h-12 rounded-lg border-2 px-1 text-xs font-medium " + (lp.k === k && answered === last ? "border-ink bg-ink text-white" : "border-line bg-white")} onClick={() => { edit((p) => setEnding(p, k)); setAnswered(last); }}>{l}</button>
+                ))}
+              </div>
+            )}
+            {answered !== last && lp.k !== "ace" && lp.k !== "df" && <p className="mt-1 text-xs text-muted">Choix proposé : {lp.k === "win" ? "coup gagnant" : lp.k === "fe" ? "faute provoquée" : "faute directe"}. Touche un bouton pour confirmer, ou continue le match.</p>}
+          </div>
           {lp.k !== "ace" && lp.k !== "df" && (
             <div className="mt-1 flex flex-wrap gap-1">
               <span className="text-xs text-muted">Coup :</span>
