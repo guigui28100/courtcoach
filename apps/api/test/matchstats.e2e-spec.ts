@@ -1,7 +1,7 @@
 import { build, flightTime } from "../../web/src/rally3d";
 import { balls, patterns } from "../../web/src/tactics";
 import { describe, it, expect } from "vitest";
-import { defaultSetup, replay, step, initial, serverOf, judgeServe, judgeRally, COURTS, zoneOf, setEnding, endsWithWinner, computeStats, pointsText, serviceBox, type Point, type Setup, type Who } from "../../web/src/matchStats";
+import { defaultSetup, replay, step, initial, serverOf, judgeServe, judgeRally, COURTS, zoneOf, setEnding, endsWithWinner, computeStats, pointsText, serviceBox, lastShotIsVolley, type Point, type Setup, type Who } from "../../web/src/matchStats";
 
 const P = (w: Who, s: Who, extra: Partial<Point> = {}): Point => ({ w, s, f1: true, k: "win", by: w, len: 4, ...extra });
 const play = (setup: Setup, seq: Who[]) => { let st = initial(setup); for (const w of seq) st = step(setup, st, w); return st; };
@@ -159,5 +159,35 @@ describe("statistiques de match en direct", () => {
     expect(setEnding(w, "fe")).toMatchObject({ k: "fe", by: "me", w: "opp" });
     expect(endsWithWinner(P("me", "me", { k: "ace", len: 1 }))).toBe(true);
     expect(setEnding(P("me", "me", { k: "ace" }), "ue").k).toBe("ace");
+  });
+  it("volée : le toucher est accepté n'importe où du côté de l'autre joueur, jamais de son propre côté", () => {
+    // balle 1 frappée par « opp » (serveur « me ») : volleyée par « me », donc contact côté « me » (y grand)
+    expect(judgeRally("me", 1, 5, 14, undefined, true)).toMatchObject({ kind: "in", shooter: "opp" });
+    expect(judgeRally("me", 1, 12, 20, undefined, true)).toMatchObject({ kind: "in" }); // même hors du court
+    expect(judgeRally("me", 1, 5, 6, undefined, true)).toMatchObject({ kind: "same" }); // mauvais côté
+  });
+  it("volée : pas de rebond dans la trajectoire, le joueur frappe tout de suite au point noté", () => {
+    const setup = defaultSetup();
+    // service de « me », retour de « opp » volleyé par « me » près du filet (balle 1 sans rebond), puis volée qui retombe
+    const p: Point = P("me", "me", { len: 3, k: "win", by: "me", t: [[3, 6], [4, 15], [7, 4]], v: [1] });
+    const r = build(setup, p, true)!;
+    expect(r).toBeTruthy();
+    expect(r.bounces.length).toBe(2); // service + volée : la balle 1 n'a pas rebondi
+    expect(r.contacts[2]).toMatchObject({ who: "me", volley: true });
+    expect(Math.abs(r.contacts[2].y - 15)).toBeLessThan(0.01);
+    expect(r.contacts[2].z).toBeGreaterThan(0.9);
+    const b = balls(setup, p, true)!;
+    expect(b[1].volley).toBe(true);
+    expect(patterns(setup, [p]).find((x) => x.id === "volley")!.me.n).toBe(1);
+  });
+  it("volée : le dernier coup est une volée, et les zones ignorent le contact sans rebond", () => {
+    expect(lastShotIsVolley({ t: [[3, 6], [4, 15], [7, 4]], v: [1], k: "win" })).toBe(true);
+    expect(lastShotIsVolley({ t: [[3, 6], [4, 15]], v: [1], k: "ue" })).toBe(true); // faute de celui qui volleye
+    expect(lastShotIsVolley({ t: [[3, 6], [4, 15], [7, 4]], k: "win" })).toBe(false);
+    const setup = defaultSetup();
+    const p: Point = P("me", "me", { len: 3, k: "win", by: "me", t: [[3, 6], [4, 15], [7, 4]], v: [1] });
+    const st = computeStats(setup, [p]);
+    const rallyBalls = st.zones.me.rally.reduce((a, c) => a + c.n, 0) + st.zones.opp.rally.reduce((a, c) => a + c.n, 0) + st.zones.me.ret.reduce((a, c) => a + c.n, 0) + st.zones.opp.ret.reduce((a, c) => a + c.n, 0);
+    expect(rallyBalls).toBe(1); // seule la balle qui a rebondi compte
   });
 });

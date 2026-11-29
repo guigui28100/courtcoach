@@ -497,6 +497,7 @@ export default function Rally3D({ setup, point, deuce, names, onEnd }: { setup: 
       }
       const dt = c ? tNow - c.t : 9;
       const serve = !!c && c.z > 2.0;
+      const vlly = !!c && !!c.volley && !serve; // volée : geste court, raquette devant soi
       const bell = c ? Math.max(0, 1 - Math.abs(dt) / 0.3) : 0;
       const lift = serve ? 0.14 * bell : 0;
       const dip = c ? Math.min(0.4, Math.max(0, (0.95 - c.z) * 0.5)) * bell * s : 0;
@@ -515,9 +516,9 @@ export default function Rally3D({ setup, point, deuce, names, onEnd }: { setup: 
       }
       // trajet de la raquette : repos → préparation → frappe → accompagnement
       const R: V3 = { x: bx + side * 0.35, y: by + fwd * 0.4, z: 0.95 * s + 0.1 };
-      const P0: V3 = serve ? { x: bx + side * 0.1, y: by - fwd * 0.3, z: 1.25 * s } : { x: bx + side * 0.6, y: by - fwd * 0.6, z: 1.0 * s };
+      const P0: V3 = vlly ? { x: bx + side * 0.45, y: by + fwd * 0.05, z: Math.max(0.9 * s, (c ? c.z : 1) + 0.08) } : serve ? { x: bx + side * 0.1, y: by - fwd * 0.3, z: 1.25 * s } : { x: bx + side * 0.6, y: by - fwd * 0.6, z: 1.0 * s };
       const C: V3 = c ? { x: c.x, y: c.y, z: c.z } : R;
-      const Fi: V3 = serve ? { x: bx - side * 0.4, y: by + fwd * 0.5, z: 0.9 * s } : { x: bx - side * 0.3, y: by + fwd * 0.4, z: 1.6 * s };
+      const Fi: V3 = vlly ? { x: bx + side * 0.12, y: by + fwd * 0.6, z: Math.max(0.8 * s, (c ? c.z : 1) - 0.12) } : serve ? { x: bx - side * 0.4, y: by + fwd * 0.5, z: 0.9 * s } : { x: bx - side * 0.3, y: by + fwd * 0.4, z: 1.6 * s };
       let head: V3 = R;
       let q = 0;
       if (c) {
