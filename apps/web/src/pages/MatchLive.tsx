@@ -1,5 +1,7 @@
 import { ReactNode, useMemo, useRef, useState } from "react";
 import { Page } from "../components/ui";
+import Rally3D from "../components/Rally3D";
+import { balls as ballInfo, patterns as tacPatterns, pointStory, tacticReading } from "../tactics";
 import { RANKINGS } from "../types";
 import {
   Point, Setup, Who, other, defaultSetup, replay, serverOf, isDeuceSide, serviceBox, serverSpot, judgeServe, judgeRally, computeStats,
@@ -159,6 +161,7 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
   const [last, setLast] = useState<number | null>(null);
   const [hist, setHist] = useState<Snap[]>([]);
   const [menu, setMenu] = useState(false);
+  const [view3d, setView3d] = useState(false);
   const svg = useRef<SVGSVGElement>(null);
   const setup = m.setup;
   const court = courtOf(setup);
@@ -313,6 +316,7 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
         <div className="rounded-lg border border-line bg-white p-2 text-sm" role="status">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span><b>Point pour {name(lp.w)}</b> · {why(lp)}</span>
+            <button className="min-h-9 rounded border border-line px-2 text-xs" onClick={() => setView3d(true)}>🎬 Revoir en 3D</button>
             <button className="min-h-9 rounded border border-line px-2 text-xs" onClick={() => edit((p) => ({ ...p, w: other(p.w), by: p.k === "df" || p.k === "ace" ? p.by : other(p.by), k: p.k === "ace" || p.k === "df" ? "win" : p.k }))}>↔ Inverser</button>
           </div>
           {(lp.k === "ue" || lp.k === "fe") && (
@@ -328,6 +332,15 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {view3d && lp && last !== null && (
+        <div className="fixed inset-0 z-50 overflow-auto bg-chalk p-3">
+          <div className="mx-auto max-w-2xl">
+            <button className="min-h-11 rounded border border-line bg-white px-3" onClick={() => setView3d(false)}>✕ Fermer</button>
+            <Replay m={{ ...m, points }} nm={nm} startAt={last} />
+          </div>
         </div>
       )}
 
@@ -350,6 +363,73 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
           <button className="min-h-11 rounded border border-line" onClick={onHome}>← Mes matchs (le match reste enregistré)</button>
         </div>
       )}
+    </div>
+  );
+}
+
+/* ───────── Revoir le match point par point (3D) ───────── */
+const PTS = ["0", "15", "30", "40", "Av"];
+function scoreLabel(c: ReturnType<typeof replay>["ctx"][number]) {
+  const pts = c.tb || c.mtb ? `${c.pm}-${c.po}` : c.pm >= 3 && c.po >= 3 ? (c.pm === c.po ? "40-40" : c.pm > c.po ? "Av-40" : "40-Av") : `${PTS[Math.min(c.pm, 3)]}-${PTS[Math.min(c.po, 3)]}`;
+  return `Set ${c.set + 1} · jeux ${c.gm}-${c.go} · ${pts}`;
+}
+function Replay({ m, nm, startAt = 0 }: { m: Stored; nm: string; startAt?: number }) {
+  const { ctx } = useMemo(() => replay(m.setup, m.points), [m]);
+  const n = m.points.length;
+  const [i, setI] = useState(Math.min(startAt, Math.max(0, n - 1)));
+  const [auto, setAuto] = useState(false);
+  const [only, setOnly] = useState(false);
+  if (!n) return null;
+  const withT = (k: number) => !!m.points[k].t?.length;
+  const step = (d: 1 | -1) => {
+    let k = i + d;
+    while (k >= 0 && k < n && only && m.points[k].len < 5) k += d;
+    if (k >= 0 && k < n) setI(k);
+  };
+  const p = m.points[i];
+  const c = ctx[i];
+  const name = (w: Who) => (w === "me" ? nm : "l'adversaire");
+  const why = p.k === "ace" ? "ace" : p.k === "df" ? "double faute" : p.k === "win" ? "coup gagnant" : p.k === "ue" ? `faute directe de ${name(p.by)}` : `faute provoquée de ${name(p.by)}`;
+  return (
+    <div className="mt-2">
+      <div className="flex items-center gap-2">
+        <button type="button" className="min-h-11 rounded-lg border-2 border-line bg-white px-3 font-medium disabled:opacity-40" disabled={i === 0} onClick={() => step(-1)} aria-label="Point précédent">◀</button>
+        <div className="min-w-0 flex-1 text-center">
+          <div className="font-semibold">Point {i + 1} sur {n}</div>
+          <div className="text-xs text-muted">{scoreLabel(c)} · service de {name(c.s)}</div>
+        </div>
+        <button type="button" className="min-h-11 rounded-lg border-2 border-line bg-white px-3 font-medium disabled:opacity-40" disabled={i >= n - 1} onClick={() => step(1)} aria-label="Point suivant">▶</button>
+      </div>
+      <input type="range" aria-label="Choisir le point" className="mt-2 w-full" min={0} max={n - 1} value={i} onChange={(e) => setI(Number(e.target.value))} />
+      <p className="my-2 rounded-lg bg-white p-2 text-sm"><b>Point pour {p.w === "me" ? nm : "l'adversaire"}</b> · {why} · {p.len} balle{p.len > 1 ? "s" : ""}</p>
+      {withT(i) ? (
+        <Rally3D
+          setup={m.setup}
+          point={p}
+          deuce={c.deuce}
+          names={{ me: nm, opp: "Adversaire" }}
+          onEnd={() => { if (auto) window.setTimeout(() => step(1), 1100); }}
+        />
+      ) : (
+        <p className="rounded-lg border border-line bg-white p-3 text-sm text-muted">Pas de trajectoire pour ce point ({p.k === "df" ? "double faute : aucune balle rentrée" : "match noté avant cette option"}).</p>
+      )}
+      {withT(i) && (() => {
+        const b = ballInfo(m.setup, p, c.deuce);
+        if (!b) return null;
+        return (
+          <div className="mt-2 rounded-lg border border-line bg-white p-3 text-sm">
+            <div className="font-semibold">Schéma tactique de ce point</div>
+            <p className="mt-1">{pointStory(b, p, nm)}</p>
+            <ol className="mt-2 grid gap-1 text-xs text-muted">
+              {b.map((x) => <li key={x.i}><b className="text-ink">{x.i + 1}.</b> {x.hitter === "me" ? nm : "Adversaire"} : {x.label}</li>)}
+            </ol>
+          </div>
+        );
+      })()}
+      <div className="mt-2 flex flex-wrap gap-3 text-sm">
+        <label className="flex min-h-10 items-center gap-2"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Enchaîner les points tout seul</label>
+        <label className="flex min-h-10 items-center gap-2"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> Seulement les échanges de 5 balles ou plus</label>
+      </div>
     </div>
   );
 }
@@ -412,6 +492,32 @@ function ZonesBlock({ s, nm }: { s: Stats; nm: string }) {
   );
 }
 
+function TacticsBlock({ m, nm }: { m: Stored; nm: string }) {
+  const rows = useMemo(() => tacPatterns(m.setup, m.points), [m]);
+  const read = tacticReading(rows, nm);
+  const used = rows.filter((r) => r.me.n + r.opp.n > 0);
+  return (
+    <>
+      <h2 className="mt-6 font-serif text-xl">Les schémas tactiques utilisés</h2>
+      <ul className="mt-2 grid gap-2">{read.map((t, k) => <li key={k} className="rounded-lg border border-line bg-white p-3 text-sm">{t}</li>)}</ul>
+      {used.length > 0 && (
+        <table className="mt-3 w-full max-w-xl text-sm">
+          <thead><tr className="text-left text-muted"><th>Schéma</th><th>{nm}</th><th>Adversaire</th></tr></thead>
+          <tbody>
+            {used.map((r) => (
+              <tr key={r.id} className="border-t border-line align-top">
+                <td className="py-2 pr-2"><div className="font-medium">{r.label}</div><div className="text-xs text-muted">{r.help}</div></td>
+                <td className="py-2">{r.me.n ? `${r.me.n} fois · ${pctText(r.me.won, r.me.n)} gagnés` : "—"}</td>
+                <td className="py-2">{r.opp.n ? `${r.opp.n} fois · ${pctText(r.opp.won, r.opp.n)} gagnés` : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}
+
 /* ───────── 3. Bilan ───────── */
 function Row({ label, a, b }: { label: string; a: ReactNode; b: ReactNode }) {
   return <tr className="border-t border-line"><td className="py-2 pr-2 text-right font-semibold tabular-nums">{a}</td><td className="px-2 py-2 text-center text-muted">{label}</td><td className="py-2 pl-2 font-semibold tabular-nums">{b}</td></tr>;
@@ -468,6 +574,12 @@ function Bilan({ m, onBack }: { m: Stored; onBack: () => void }) {
         ))}
       </div>
       <p className="mt-2 text-sm text-muted">Points gagnés au service : côté droit (égalité) {pctText(a.deuce.won, a.deuce.n)}, côté gauche (avantage) {pctText(a.ad.won, a.ad.n)}.</p>
+
+      <h2 className="mt-6 font-serif text-xl">Revoir le match point par point</h2>
+      <p className="text-sm text-muted">Chaque échange est rejoué en 3D, vu depuis le sol : la balle, ses rebonds et sa trajectoire qui reste dessinée.</p>
+      <Replay m={m} nm={nm} />
+
+      <TacticsBlock m={m} nm={nm} />
 
       <ZonesBlock s={s} nm={nm} />
 

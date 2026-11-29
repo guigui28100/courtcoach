@@ -1,0 +1,152 @@
+// Trajectoire réaliste d'un échange (balle en vol, rebonds, frappes) à partir des rebonds touchés.
+// Tout est calculé avec la pesanteur ; rien n'est envoyé sur Internet.
+import { NET_Y, XC, courtBox, courtOf, other, serverSpot, sideOf, type Court, type Point, type Setup, type Who } from "./matchStats";
+
+export const G = 9.81;
+export const BALL_R = 0.033;
+export const FPS = 120;
+
+export type Sample = { t: number; x: number; y: number; z: number; ball: number; who: Who };
+export type Contact = { t: number; who: Who; x: number; y: number; z: number };
+export type Bounce = { t: number; x: number; y: number; out: boolean };
+export type Rally = { samples: Sample[]; dur: number; contacts: Contact[]; bounces: Bounce[]; ends: "winner" | "out" | "net" };
+
+type V = { x: number; y: number; z: number };
+const dist2 = (a: V, b: V) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** Vol balistique de A à B en T secondes (pesanteur seule). Retourne une fonction temps -> position. */
+function ballistic(a: V, b: V, T: number) {
+  const vz = (b.z - a.z + 0.5 * G * T * T) / T;
+  return (t: number): V => {
+    const s = t / T;
+    return { x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s, z: a.z + vz * t - 0.5 * G * t * t };
+  };
+}
+
+/** Durée d'un vol de A à B : vitesse donnée, ralentie tant que la balle ne passe pas assez haut au-dessus du filet. */
+export function flightTime(a: V, b: V, speed: number, clearance = 1.12) {
+  const D = Math.max(0.5, dist2(a, b));
+  let T = D / speed;
+  const sn = (NET_Y - a.y) / (b.y - a.y || 1e-9);
+  if (sn <= 0.02 || sn >= 0.98) return T;
+  for (let k = 0; k < 25; k++) {
+    const f = ballistic(a, b, T);
+    if (f(sn * T).z >= clearance) break;
+    T *= 1.1;
+  }
+  return Math.min(T, 3);
+}
+
+export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
+  if (!p.t || !p.t.length) return null;
+  const court = courtOf(setup);
+  const cb = courtBox(court);
+  const server = p.s;
+  const B: V[] = p.t.map(([x, y]) => ({ x, y, z: BALL_R }));
+  const samples: Sample[] = [];
+  const contacts: Contact[] = [];
+  const bounces: Bounce[] = [];
+  let cursor = 0;
+  const dt = 1 / FPS;
+
+  const push = (f: (t: number) => V, T: number, ball: number, who: Who) => {
+    const n = Math.max(2, Math.round(T * FPS));
+    for (let i = 0; i < n; i++) {
+      const t = (i / n) * T;
+      const q = f(t);
+      samples.push({ t: cursor + t, x: q.x, y: q.y, z: Math.max(BALL_R, q.z), ball, who });
+    }
+    cursor += T;
+  };
+
+  const spot = serverSpot(server, deuce, court);
+  let C: V = { x: spot.x, y: spot.y, z: 2.6 };
+  const n = B.length;
+
+  // Après un rebond, la balle repart vers le fond ; le joueur la frappe à hauteur de coup.
+  const postBounce = (from: V, dirFrom: V, receiver: Who, beyond: number, zc: number) => {
+    const hx = from.x - dirFrom.x;
+    const hy = from.y - dirFrom.y;
+    const len = Math.hypot(hx, hy) || 1;
+    const dir = { x: hx / len, y: hy / len };
+    const baseY = sideOf(receiver) === "B" ? cb.y1 : cb.y0;
+    const dy = Math.abs(baseY - from.y);
+    const dc = Math.min(9, Math.max(1.8, (dy + beyond) / Math.max(Math.abs(dir.y), 0.3)));
+    const vIn = len > 0 ? 18 : 12;
+    const vh = Math.min(12, Math.max(6, 0.5 * vIn));
+    const T = dc / vh;
+    const to: V = { x: Math.min(12.5, Math.max(-1.5, from.x + dir.x * dc)), y: from.y + dir.y * dc, z: zc };
+    return { to, T, f: ballistic(from, to, T) };
+  };
+
+  for (let i = 0; i < n; i++) {
+    const hitter: Who = i % 2 === 0 ? server : other(server);
+    contacts.push({ t: cursor, who: hitter, x: C.x, y: C.y, z: C.z });
+    const speed = i === 0 ? 34 : Math.abs(C.y - NET_Y) < 5 ? 17 : 24;
+    const T = flightTime(C, B[i], speed);
+    push(ballistic(C, B[i], T), T, i, hitter);
+    bounces.push({ t: cursor, x: B[i].x, y: B[i].y, out: false });
+    const receiver = other(hitter);
+    if (i < n - 1) {
+      const zc = Math.abs(B[i].y - NET_Y) < 5 ? 1.2 : 0.9;
+      const pb = postBounce(B[i], C, receiver, 1.4, zc);
+      push(pb.f, pb.T, i, hitter);
+      C = pb.to;
+    } else {
+      // fin de l'échange
+      const faulter: Who = n % 2 === 0 ? server : other(server);
+      const isFault = p.k === "ue" || p.k === "fe";
+      if (isFault && faulter === p.by) {
+        const zc = Math.abs(B[i].y - NET_Y) < 5 ? 1.2 : 0.9;
+        const pb = postBounce(B[i], C, receiver, 1.4, zc);
+        push(pb.f, pb.T, i, hitter);
+        C = pb.to;
+        contacts.push({ t: cursor, who: faulter, x: C.x, y: C.y, z: C.z });
+        if (p.fk === "out" && p.f) {
+          const tgt: V = { x: p.f[0], y: p.f[1], z: BALL_R };
+          const T2 = flightTime(C, tgt, 24);
+          push(ballistic(C, tgt, T2), T2, n, faulter);
+          bounces.push({ t: cursor, x: tgt.x, y: tgt.y, out: true });
+          const pb2 = postBounce(tgt, C, other(faulter), 2.5, 0.6);
+          push(pb2.f, pb2.T, n, faulter);
+          return { samples, dur: cursor + dt, contacts, bounces, ends: "out" };
+        }
+        // filet : la balle touche la bande et retombe de son côté
+        const sideSign = sideOf(faulter) === "B" ? 1 : -1;
+        const N: V = { x: C.x + (XC - C.x) * 0.2, y: NET_Y + sideSign * 0.03, z: 0.78 };
+        const T2 = Math.max(0.25, dist2(C, N) / 20);
+        push(ballistic(C, N, T2), T2, n, faulter);
+        const fall = (t: number): V => ({ x: N.x, y: N.y + sideSign * 0.35 * (t / 0.3), z: N.z - 0.5 * G * t * t });
+        const Tf = Math.sqrt((2 * (N.z - BALL_R)) / G);
+        push(fall, Tf, n, faulter);
+        return { samples, dur: cursor + dt, contacts, bounces, ends: "net" };
+      }
+      // coup gagnant ou ace : la balle poursuit sa route derrière le fond
+      const pb = postBounce(B[i], C, receiver, 3.5, 1.4);
+      push(pb.f, pb.T, i, hitter);
+      return { samples, dur: cursor + dt, contacts, bounces, ends: "winner" };
+    }
+  }
+  return { samples, dur: cursor + dt, contacts, bounces, ends: "winner" };
+}
+
+/** Position d'un joueur à l'instant t : il rejoint son prochain point de frappe en fin d'intervalle. */
+export function playerAt(who: Who, rally: Rally, court: Court, server: Who, t: number): { x: number; y: number } {
+  const cb = courtBox(court);
+  const start = { x: XC, y: sideOf(who) === "B" ? cb.y1 + 0.8 : cb.y0 - 0.8 };
+  const keys = [{ t: -1, x: start.x, y: start.y }, ...rally.contacts.filter((c) => c.who === who).map((c) => ({ t: c.t, x: c.x, y: c.y }))];
+  void server;
+  if (t <= keys[0].t) return { x: keys[0].x, y: keys[0].y };
+  for (let i = 0; i < keys.length - 1; i++) {
+    const a = keys[i];
+    const b = keys[i + 1];
+    if (t >= a.t && t <= b.t) {
+      const s = (t - a.t) / (b.t - a.t || 1);
+      const e = Math.min(1, Math.max(0, (s - 0.35) / 0.65));
+      const k = e * e * (3 - 2 * e);
+      return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+    }
+  }
+  const last = keys[keys.length - 1];
+  return { x: last.x, y: last.y };
+}

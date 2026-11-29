@@ -1,3 +1,5 @@
+import { build, flightTime } from "../../web/src/rally3d";
+import { balls, patterns } from "../../web/src/tactics";
 import { describe, it, expect } from "vitest";
 import { defaultSetup, replay, step, initial, serverOf, judgeServe, judgeRally, COURTS, zoneOf, computeStats, pointsText, serviceBox, type Point, type Setup, type Who } from "../../web/src/matchStats";
 
@@ -126,5 +128,27 @@ describe("statistiques de match en direct", () => {
     expect(st.longest).toBe(9);
     expect(st.momentum).toEqual([1, 0, 1, 0]);
     expect(replay(s, pts).st.gm + replay(s, pts).st.go).toBeGreaterThanOrEqual(0);
+  });
+  it("3D : la balle passe au-dessus du filet, rebondit où on a touché, ne passe jamais sous le sol", () => {
+    const setup = defaultSetup();
+    const pt: Point = P("opp", "me", { len: 4, k: "win", by: "opp", t: [[3, 8], [5.5, 20], [8, 6], [3, 19]] });
+    const r = build(setup, pt, true)!;
+    expect(r).toBeTruthy();
+    expect(r.bounces[0].x).toBeCloseTo(3);
+    expect(r.bounces.length).toBe(4);
+    expect(Math.min(...r.samples.map((s) => s.z))).toBeGreaterThanOrEqual(0);
+    // hauteur au moment de franchir le filet (premier passage)
+    const i = r.samples.findIndex((s, k) => k > 0 && (r.samples[k - 1].y - 11.885) * (s.y - 11.885) <= 0);
+    expect(r.samples[i].z).toBeGreaterThan(0.9);
+    expect(r.dur).toBeGreaterThan(2);
+    expect(flightTime({ x: 5, y: 22, z: 0.9 }, { x: 5, y: 3, z: 0.03 }, 24)).toBeGreaterThan(19 / 24 - 0.01);
+  });
+  it("schémas : croisé, long de ligne, contre-pied", () => {
+    const setup = defaultSetup();
+    const pts: Point[] = [P("me", "me", { len: 5, k: "win", by: "me", t: [[3, 8], [7, 19], [3, 6], [8.8, 20], [2, 5]] })];
+    const b = balls(setup, pts[0], true)!;
+    expect(b.length).toBe(5);
+    expect(b[0].label).toContain("Service");
+    expect(patterns(setup, pts).find((x) => x.id === "serve1")!.me.n).toBe(1);
   });
 });
