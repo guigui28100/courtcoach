@@ -151,7 +151,7 @@ function Setup0({ onStart, onBack }: { onStart: (s: Setup) => void; onBack: () =
 }
 
 /* ───────── 2. Le match en direct ───────── */
-const VB = { x: -0.4, y: -2.6, w: 11.8, h: Y1 + 5.4 };
+const VB = { x: -0.3, y: -1.8, w: 11.6, h: Y1 + 4.2 };
 const COL = { me: "#d9822b", opp: "#2f6fa8" };
 
 function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) => void; onBilan: () => void; onHome: () => void }) {
@@ -161,6 +161,7 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
   const [last, setLast] = useState<number | null>(null);
   const [hist, setHist] = useState<Snap[]>([]);
   const [menu, setMenu] = useState(false);
+  const [details, setDetails] = useState(false);
   const [view3d, setView3d] = useState(false);
   const [answered, setAnswered] = useState<number | null>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -280,37 +281,40 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
   const why = (p: Point) =>
     p.k === "ace" ? "Ace" : p.k === "df" ? "Double faute" : p.k === "win" ? "Coup gagnant" : p.k === "ue" ? `Faute directe de ${name(p.by)}` : `Faute provoquée de ${name(p.by)}`;
 
+  // Écran de saisie plein écran : le terrain occupe toute la place restante, rien d'autre à faire défiler.
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-2 px-0.5 py-2" style={{ minHeight: "calc(100dvh - 8rem)" }}>
-      <div className="sticky top-0 z-20 flex flex-col gap-1 bg-chalk pb-1">
-      {/* Tableau de score */}
-      <div className="rounded-lg bg-ink px-3 py-2 text-white">
-        <div className="grid grid-cols-[1fr_auto_auto] items-center gap-x-3 text-sm">
-          {(["me", "opp"] as Who[]).map((w) => (
-            <div key={w} className="contents">
-              <div className="flex min-w-0 items-center gap-1.5 truncate">
-                <span aria-label={server === w ? "au service" : ""} className={"inline-block size-2.5 rounded-full " + (server === w ? "bg-yellow-300" : "bg-transparent")} />
-                <span className="truncate font-medium">{name(w)}</span>
-                <span className="text-xs text-white/60">{w === "me" ? setup.myRank : setup.oppRank}</span>
+    <div className="fixed inset-0 z-[60] flex flex-col bg-chalk" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
+      <div className="shrink-0 px-1 pt-1">
+        <div className="relative rounded-lg bg-ink px-3 py-1.5 text-white">
+          <div className="grid grid-cols-[1fr_auto_auto] items-center gap-x-3 pr-24 text-sm">
+            {(["me", "opp"] as Who[]).map((w) => (
+              <div key={w} className="contents">
+                <div className="flex min-w-0 items-center gap-1.5 truncate">
+                  <span aria-label={server === w ? "au service" : ""} className={"inline-block size-2.5 shrink-0 rounded-full " + (server === w ? "bg-yellow-300" : "bg-transparent")} />
+                  <span className="truncate font-medium">{name(w)}</span>
+                  <span className="text-xs text-white/60">{w === "me" ? setup.myRank : setup.oppRank}</span>
+                </div>
+                <div className="text-right tabular-nums text-white/80">{w === "me" ? st.gm : st.go}</div>
+                <div className="min-w-9 text-right text-lg font-semibold tabular-nums leading-tight">{w === "me" ? pm : po}</div>
               </div>
-              <div className="text-right tabular-nums text-white/80">{w === "me" ? st.gm : st.go}</div>
-              <div className="min-w-10 text-right text-lg font-semibold tabular-nums">{w === "me" ? pm : po}</div>
-            </div>
-          ))}
+            ))}
+          </div>
+          <div className="text-[11px] leading-tight text-white/60">{setsText(st) ? "Sets : " + setsText(st) + " · " : ""}{st.tb ? "Jeu décisif" : st.mtb ? "Super jeu décisif" : "Jeux en cours"}</div>
+          <div className="absolute right-1 top-1 flex gap-1">
+            <button className="min-h-10 rounded border border-white/30 px-2 text-sm" onClick={() => { const a = angry + 1; setAngry(a); persist(points, a); }} aria-label="Énervé">😤 {angry}</button>
+            <button className="min-h-10 rounded border border-white/30 px-3 text-sm" onClick={() => setMenu(!menu)} aria-label="Plus">⋯</button>
+          </div>
         </div>
-        <div className="mt-1 text-xs text-white/60">{setsText(st) ? "Sets : " + setsText(st) + " · " : ""}{st.tb ? "Jeu décisif" : st.mtb ? "Super jeu décisif" : "Jeux en cours"}</div>
+        <p className="min-h-9 pt-1 text-center text-[13px] font-medium leading-tight" aria-live="polite">{helper}</p>
       </div>
 
-      <p className="min-h-10 text-center text-sm font-medium" aria-live="polite">{helper}</p>
-      </div>
-
-      {/* Terrain */}
-      <div className="relative flex-1">
+      {/* Terrain : il prend toute la place disponible, en entier */}
+      <div className="relative min-h-0 flex-1 px-1">
         <svg
           ref={svg}
           viewBox={`${VB.x} ${VB.y} ${VB.w} ${VB.h}`}
-          className="mx-auto block w-full select-none rounded-lg bg-[#c8643c]"
-          style={{ touchAction: "none", minHeight: 420 }}
+          className="block h-full w-full select-none rounded-lg bg-[#b5532f]"
+          style={{ touchAction: "none" }}
           onPointerDown={onTap}
           role="img"
           aria-label="Terrain de tennis : touche l'endroit où la balle rebondit"
@@ -326,8 +330,8 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
           <line x1={cb.x1 - 1} y1={NET_Y} x2={cb.x2 + 1} y2={NET_Y} stroke="#222" strokeWidth={0.35} />
           {box && <rect x={box.x1} y={box.y1} width={box.x2 - box.x1} height={box.y2 - box.y1} fill="#ffe36b" fillOpacity={0.4} stroke="#ffe36b" strokeWidth={0.18} />}
           {next === 0 && <circle cx={spot.x} cy={spot.y} r={0.55} fill="#fff" stroke="#222" strokeWidth={0.1} />}
-          <text x={VB.x + 0.3} y={cb.y0 - 1.8} fontSize={0.9} fill="#fff" fillOpacity={0.8}>Adversaire</text>
-          <text x={VB.x + 0.3} y={cb.y1 + 2.2} fontSize={0.9} fill="#fff" fillOpacity={0.8}>{nm}</text>
+          <text x={VB.x + 0.3} y={cb.y0 - 0.7} fontSize={0.9} fill="#fff" fillOpacity={0.8}>Adversaire</text>
+          <text x={VB.x + 0.3} y={cb.y1 + 1.5} fontSize={0.9} fill="#fff" fillOpacity={0.8}>{nm}</text>
           {cur.pend && (
             <g>
               <circle cx={cur.pend.t.x} cy={cur.pend.t.y} r={0.9} fill="#b91c1c" fillOpacity={0.35} stroke="#b91c1c" strokeWidth={0.15} strokeDasharray="0.3 0.2" />
@@ -351,26 +355,74 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
         </svg>
       </div>
 
-      {/* Résultat du dernier point + précisions facultatives */}
+      {/* Résultat du dernier point : une ligne, les détails à la demande */}
       {showChips && lp && (
-        <div className="rounded-lg border border-line bg-white p-2 text-sm" role="status">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span><b>Point pour {name(lp.w)}</b> · {why(lp)}</span>
+        <div className="shrink-0 border-t border-line bg-white px-2 py-1.5 text-sm" role="status">
+          <div className="flex items-center justify-between gap-2">
+            <span className="min-w-0 truncate"><b>Point {name(lp.w)}</b> · {why(lp)}</span>
+            <button className="min-h-10 shrink-0 rounded border border-line px-3 text-xs font-medium" onClick={() => setDetails(true)}>Détails</button>
+          </div>
+          {lp.k !== "ace" && lp.k !== "df" && (
+            <div className="mt-1 grid grid-cols-3 gap-1.5">
+              {([["win", "🏆 Gagnant"], ["fe", "Provoquée"], ["ue", "Directe"]] as const).map(([k, l]) => (
+                <button key={k} aria-pressed={lp.k === k && answered === last} className={"min-h-10 rounded-lg border-2 px-1 text-xs font-semibold " + (lp.k === k && answered === last ? "border-ink bg-ink text-white" : "border-line bg-white")} onClick={() => { edit((p) => setEnding(p, k)); setAnswered(last); }}>{l}</button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {cur.pend && (
+        <div className="shrink-0 border-t-2 border-red-600 bg-red-50 px-2 py-1.5" role="alert">
+          <div className="mb-1 text-sm font-semibold">
+            {cur.pend.kind === "serve" ? "Hors de la boîte de service : faute ?" : "Hors du court : faute ?"}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button className="min-h-11 rounded-lg border-2 border-red-700 bg-red-700 text-sm font-medium text-white" onClick={confirmFault}>Oui, faute</button>
+            <button className="min-h-11 rounded-lg border-2 border-line bg-white text-sm font-medium" onClick={() => setCur({ ...cur, pend: undefined })}>Non, annuler</button>
+          </div>
+        </div>
+      )}
+      {next >= 1 && (
+        <div className="flex shrink-0 items-center gap-2 px-1 pt-1">
+          <span className="text-sm font-semibold">Volée :</span>
+          {(["me", "opp"] as Who[]).map((w) => {
+            const ok = w === volleyer;
+            const on = ok && !!cur.vol;
+            return (
+              <button
+                key={w}
+                aria-pressed={on}
+                disabled={!ok}
+                className={"min-h-10 flex-1 rounded-lg border-2 px-1 text-sm font-medium disabled:opacity-40 " + (on ? "text-white" : "bg-white")}
+                style={{ borderColor: COL[w], background: on ? COL[w] : undefined }}
+                onClick={() => setCur({ ...cur, vol: !cur.vol })}
+              >
+                {on ? "Touche où il la frappe" : name(w)}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div className="grid shrink-0 grid-cols-[1fr_1fr_auto_auto] gap-1.5 border-t-2 border-ink bg-chalk px-1 py-1.5">
+        <button className="min-h-12 rounded-lg border-2 px-1 text-sm font-semibold text-white" style={{ background: COL.me, borderColor: COL.me }} onClick={() => endPoint("me")}>Point {name("me")}</button>
+        <button className="min-h-12 rounded-lg border-2 px-1 text-sm font-semibold text-white" style={{ background: COL.opp, borderColor: COL.opp }} onClick={() => endPoint("opp")}>Point {name("opp")}</button>
+        <button className="min-h-12 rounded-lg border-2 border-line bg-white px-3 text-sm font-medium" onClick={net}>Filet</button>
+        <button className="min-h-12 rounded-lg border-2 border-line bg-white px-3 text-sm font-medium disabled:opacity-40" disabled={!hist.length} onClick={undo} aria-label="Annuler">↩</button>
+      </div>
+
+      {/* Détails du dernier point (coup, schéma, 3D, inverser) : feuille qui s'ouvre à la demande */}
+      {details && showChips && lp && (
+        <div className="absolute inset-0 z-10 flex flex-col justify-end bg-black/40" onClick={() => setDetails(false)}>
+          <div className="max-h-[80%] overflow-auto rounded-t-2xl bg-white p-3 text-sm" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-2 flex items-center justify-between">
+              <b>Point {name(lp.w)} · {why(lp)}</b>
+              <button className="min-h-10 rounded border border-line px-3" onClick={() => setDetails(false)}>✕ Fermer</button>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+            
             <button className="min-h-9 rounded border border-line px-2 text-xs" onClick={() => setView3d(true)}>🎬 Revoir en 3D</button>
             <button className="min-h-9 rounded border border-line px-2 text-xs" onClick={() => edit((p) => ({ ...p, w: other(p.w), by: p.k === "df" || p.k === "ace" ? p.by : other(p.by), k: p.k === "ace" || p.k === "df" ? "win" : p.k }))}>↔ Inverser</button>
-          </div>
-          <div className={"mt-2 rounded-lg border-2 p-2 " + (answered === last ? "border-green-600" : "border-[#d9822b] bg-[#fff6ea]")}>
-            <div className="mb-1.5 font-semibold">Le point s'est-il terminé par un coup gagnant ?</div>
-            {lp.k === "ace" || lp.k === "df" ? (
-              <p>{lp.k === "ace" ? "🏆 Oui : c'est un ace (coup gagnant)." : "Non : double faute."}</p>
-            ) : (
-              <div className="grid grid-cols-3 gap-1.5">
-                {([["win", "🏆 Oui, coup gagnant"], ["fe", "Non : faute provoquée"], ["ue", "Non : faute directe"]] as const).map(([k, l]) => (
-                  <button key={k} aria-pressed={lp.k === k && answered === last} className={"min-h-12 rounded-lg border-2 px-1 text-xs font-medium " + (lp.k === k && answered === last ? "border-ink bg-ink text-white" : "border-line bg-white")} onClick={() => { edit((p) => setEnding(p, k)); setAnswered(last); }}>{l}</button>
-                ))}
-              </div>
-            )}
-            {answered !== last && lp.k !== "ace" && lp.k !== "df" && <p className="mt-1 text-xs text-muted">Choix proposé : {lp.k === "win" ? "coup gagnant" : lp.k === "fe" ? "faute provoquée" : "faute directe"}.</p>}
           </div>
           {lp.k !== "ace" && lp.k !== "df" && (
             <div className="mt-2 rounded-lg border-2 border-line p-2">
@@ -396,6 +448,8 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
               ))}
             </div>
           )}
+
+          </div>
         </div>
       )}
 
@@ -408,55 +462,14 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
         </div>
       )}
 
-      {/* Boutons */}
-      {cur.pend && (
-        <div className="rounded-lg border-2 border-red-600 bg-red-50 p-2" role="alert">
-          <div className="mb-1.5 text-sm font-semibold">
-            {cur.pend.kind === "serve" ? "Balle en dehors de la boîte de service : c'est une faute de service ?" : "Balle en dehors du court : c'est une faute ?"}
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button className="min-h-12 rounded-lg border-2 border-red-700 bg-red-700 text-sm font-medium text-white" onClick={confirmFault}>Oui, c'est une faute</button>
-            <button className="min-h-12 rounded-lg border-2 border-line bg-white text-sm font-medium" onClick={() => setCur({ ...cur, pend: undefined })}>Non, annuler ce toucher</button>
-          </div>
-        </div>
-      )}
-      {next >= 1 && (
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold">Volée :</span>
-          {(["me", "opp"] as Who[]).map((w) => {
-            const ok = w === volleyer;
-            const on = ok && !!cur.vol;
-            return (
-              <button
-                key={w}
-                aria-pressed={on}
-                disabled={!ok}
-                className={"min-h-11 flex-1 rounded-lg border-2 px-1 text-sm font-medium disabled:opacity-40 " + (on ? "text-white" : "bg-white")}
-                style={{ borderColor: COL[w], background: on ? COL[w] : undefined }}
-                onClick={() => setCur({ ...cur, vol: !cur.vol })}
-              >
-                {on ? "Touche où il la frappe" : name(w)}
-              </button>
-            );
-          })}
-        </div>
-      )}
-      {/* Barre d'actions toujours à portée de pouce : gagnant du point, filet, annuler */}
-      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 -mx-0.5 grid grid-cols-[1fr_1fr_auto_auto] gap-1.5 border-t-2 border-ink bg-chalk px-1 py-1.5 md:bottom-0">
-        <button className="min-h-12 rounded-lg border-2 px-1 text-sm font-semibold text-white" style={{ background: COL.me, borderColor: COL.me }} onClick={() => endPoint("me")}>Point {name("me")}</button>
-        <button className="min-h-12 rounded-lg border-2 px-1 text-sm font-semibold text-white" style={{ background: COL.opp, borderColor: COL.opp }} onClick={() => endPoint("opp")}>Point {name("opp")}</button>
-        <button className="min-h-12 rounded-lg border-2 border-line bg-white px-3 text-sm font-medium" onClick={net}>Filet</button>
-        <button className="min-h-12 rounded-lg border-2 border-line bg-white px-3 text-sm font-medium disabled:opacity-40" disabled={!hist.length} onClick={undo} aria-label="Annuler">↩</button>
-      </div>
-      <div className="flex items-center justify-between gap-2 text-sm">
-        <button className="min-h-10 rounded border border-line bg-white px-3" onClick={() => { const a = angry + 1; setAngry(a); persist(points, a); }}>😤 Énervé ({angry})</button>
-        <button className="min-h-10 rounded border border-line bg-white px-3" onClick={() => setMenu(!menu)}>⋯ Plus</button>
-      </div>
       {menu && (
-        <div className="grid gap-2 rounded-lg border border-line bg-white p-3 text-sm">
-          <button className="min-h-11 rounded border border-line" onClick={onBilan}>📊 Voir le bilan maintenant</button>
-          <button className="min-h-11 rounded border border-line" onClick={() => { if (confirm("Terminer le match ?")) { persist(points, angry, true); onBilan(); } }}>🏁 Terminer le match</button>
-          <button className="min-h-11 rounded border border-line" onClick={onHome}>← Mes matchs (le match reste enregistré)</button>
+        <div className="absolute inset-0 z-10 flex flex-col justify-end bg-black/40" onClick={() => setMenu(false)}>
+          <div className="grid gap-2 rounded-t-2xl bg-white p-3 text-sm" onClick={(e) => e.stopPropagation()}>
+            <button className="min-h-11 rounded border border-line" onClick={onBilan}>📊 Voir le bilan maintenant</button>
+            <button className="min-h-11 rounded border border-line" onClick={() => { if (confirm("Terminer le match ?")) { persist(points, angry, true); onBilan(); } }}>🏁 Terminer le match</button>
+            <button className="min-h-11 rounded border border-line" onClick={onHome}>← Mes matchs (le match reste enregistré)</button>
+            <button className="min-h-11 rounded border border-line" onClick={() => setMenu(false)}>Fermer</button>
+          </div>
         </div>
       )}
     </div>
