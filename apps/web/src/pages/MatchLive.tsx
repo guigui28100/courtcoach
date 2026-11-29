@@ -1,7 +1,7 @@
 import { ReactNode, useMemo, useRef, useState } from "react";
 import { Page } from "../components/ui";
 import Rally3D from "../components/Rally3D";
-import { balls as ballInfo, patterns as tacPatterns, pointStory, tacticReading } from "../tactics";
+import { balls as ballInfo, patterns as tacPatterns, pointStory, tacticReading, schemasOf } from "../tactics";
 import { RANKINGS } from "../types";
 import {
   Point, Setup, Who, other, lastShotIsVolley, defaultSetup, replay, serverOf, isDeuceSide, serviceBox, serverSpot, judgeServe, judgeRally, computeStats,
@@ -168,7 +168,7 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
   const setup = m.setup;
   const court = courtOf(setup);
   const cb = courtBox(court);
-  const { st } = useMemo(() => replay(setup, points), [setup, points]);
+  const { st, ctx } = useMemo(() => replay(setup, points), [setup, points]);
   const server = serverOf(st);
   const deuce = isDeuceSide(st);
   const nm = setup.me.trim() || "Mon enfant";
@@ -389,6 +389,12 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
               <p className="mt-1 text-xs text-muted">Pour un autre coup (volée, smash, lob…), utilise la ligne « Coup » dessous.</p>
             </div>
           )}
+          {last !== null && lp.t && lp.t.length > 1 && ctx[last] && (
+            <div className="mt-2 rounded-lg border-2 border-line p-2">
+              <div className="mb-1 text-sm font-semibold">🧠 Schéma tactique employé</div>
+              <SchemaList list={schemasOf(setup, lp, ctx[last].deuce)} nm={nm} />
+            </div>
+          )}
           {lp.k !== "ace" && lp.k !== "df" && (
             <div className="mt-1 flex flex-wrap gap-1">
               <span className="text-xs text-muted">Coup :</span>
@@ -537,6 +543,7 @@ function Replay({ m, nm, startAt = 0, onEdit }: { m: Stored; nm: string; startAt
           <div className="mt-2 rounded-lg border border-line bg-white p-3 text-sm">
             <div className="font-semibold">Schéma tactique de ce point</div>
             <p className="mt-1">{pointStory(b, p, nm)}</p>
+            <SchemaList list={schemasOf(m.setup, p, c.deuce)} nm={nm} />
             <ol className="mt-2 grid gap-1 text-xs text-muted">
               {b.map((x) => <li key={x.i}><b className="text-ink">{x.i + 1}.</b> {x.hitter === "me" ? nm : "Adversaire"} : {x.label}</li>)}
             </ol>
@@ -607,6 +614,20 @@ function ZonesBlock({ s, nm }: { s: Stats; nm: string }) {
       </div>
       <p className="mt-3 text-sm text-muted">Fautes de {who === "me" ? nm : "l'adversaire"} : {e.net} au filet · {e.long} trop longues · {e.wide} sur le côté.</p>
     </>
+  );
+}
+
+function SchemaList({ list, nm }: { list: ReturnType<typeof schemasOf>; nm: string }) {
+  if (!list.length) return <p className="mt-2 text-xs text-muted">Aucun schéma tactique particulier repéré dans ce point.</p>;
+  return (
+    <ul className="mt-2 grid gap-1.5">
+      {list.map((s) => (
+        <li key={s.who + s.id} className="rounded-lg border-l-4 bg-chalk px-3 py-2 text-sm" style={{ borderColor: s.who === "me" ? COL.me : COL.opp }}>
+          <b>{s.label}</b> <span className="text-muted">· {s.who === "me" ? nm : "Adversaire"}</span>
+          <div className="text-xs text-muted">{s.text}</div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
