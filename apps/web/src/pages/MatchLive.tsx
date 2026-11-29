@@ -151,7 +151,7 @@ function Setup0({ onStart, onBack }: { onStart: (s: Setup) => void; onBack: () =
 }
 
 /* ───────── 2. Le match en direct ───────── */
-const VB = { x: -1.8, y: -4.2, w: 14.6, h: Y1 + 8.4 };
+const VB = { x: -0.4, y: -2.6, w: 11.8, h: Y1 + 5.4 };
 const COL = { me: "#d9822b", opp: "#2f6fa8" };
 
 function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) => void; onBilan: () => void; onHome: () => void }) {
@@ -164,6 +164,7 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
   const [view3d, setView3d] = useState(false);
   const [answered, setAnswered] = useState<number | null>(null);
   const svg = useRef<SVGSVGElement>(null);
+  const lockUntil = useRef(0);
   const setup = m.setup;
   const court = courtOf(setup);
   const cb = courtBox(court);
@@ -181,6 +182,7 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
     snap();
     const r1 = (n: number) => Math.round(n * 10) / 10;
     const p: Point = cur.taps.length ? { ...p0, t: cur.taps.map((q) => [r1(q.x), r1(q.y)] as [number, number]) } : p0;
+    lockUntil.current = Date.now() + 900;
     const np = [...points, p];
     setPoints(np);
     setCur(freshCur());
@@ -200,6 +202,7 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
 
   const onTap = (e: React.PointerEvent<SVGSVGElement>) => {
     if (st.done || !svg.current) return;
+    if (Date.now() < lockUntil.current) return; // évite un double toucher qui lancerait le point suivant
     const pt = svg.current.createSVGPoint();
     pt.x = e.clientX; pt.y = e.clientY;
     const ctm = svg.current.getScreenCTM();
@@ -281,7 +284,7 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
           ref={svg}
           viewBox={`${VB.x} ${VB.y} ${VB.w} ${VB.h}`}
           className="mx-auto block w-full select-none rounded-lg bg-[#c8643c]"
-          style={{ touchAction: "none", maxHeight: "calc(100dvh - 31rem)", minHeight: 260 }}
+          style={{ touchAction: "none", maxHeight: "calc(100dvh - 25rem)", minHeight: 300 }}
           onPointerDown={onTap}
           role="img"
           aria-label="Terrain de tennis : touche l'endroit où la balle rebondit"
