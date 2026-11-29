@@ -141,23 +141,28 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
   return { samples, dur: cursor + dt, contacts, bounces, ends: "winner" };
 }
 
-/** Position d'un joueur à l'instant t : il rejoint son prochain point de frappe en fin d'intervalle. */
+/** Position d'un joueur à l'instant t : après sa frappe il revient vers le milieu du fond de court, puis rejoint son prochain point de frappe. */
 export function playerAt(who: Who, rally: Rally, court: Court, server: Who, t: number): { x: number; y: number } {
   const cb = courtBox(court);
-  const start = { x: XC, y: sideOf(who) === "B" ? cb.y1 + 0.8 : cb.y0 - 0.8 };
-  const keys = [{ t: -1, x: start.x, y: start.y }, ...rally.contacts.filter((c) => c.who === who).map((c) => ({ t: c.t, x: c.x, y: c.y }))];
+  const baseY = sideOf(who) === "B" ? cb.y1 + 0.8 : cb.y0 - 0.8;
+  const mid = { x: XC, y: baseY }; // position d'attente : milieu, derrière la ligne de fond
+  const ease = (u: number) => { const e = Math.min(1, Math.max(0, u)); return e * e * (3 - 2 * e); };
+  const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: number) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
   void server;
+  const keys = [{ t: -1, x: mid.x, y: mid.y, first: true }, ...rally.contacts.filter((c) => c.who === who).map((c) => ({ t: c.t, x: c.x, y: c.y, first: false }))];
   if (t <= keys[0].t) return { x: keys[0].x, y: keys[0].y };
   for (let i = 0; i < keys.length - 1; i++) {
     const a = keys[i];
     const b = keys[i + 1];
     if (t >= a.t && t <= b.t) {
       const s = (t - a.t) / (b.t - a.t || 1);
-      const e = Math.min(1, Math.max(0, (s - 0.35) / 0.65));
-      const k = e * e * (3 - 2 * e);
-      return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+      if (a.first) return lerp(a, b, ease((s - 0.35) / 0.65));
+      // 1) retour vers le milieu juste après la frappe, 2) départ vers la prochaine frappe
+      if (s < 0.45) return lerp(a, mid, ease(s / 0.4));
+      return lerp(mid, b, ease((s - 0.45) / 0.55));
     }
   }
   const last = keys[keys.length - 1];
-  return { x: last.x, y: last.y };
+  if (last.first) return { x: last.x, y: last.y };
+  return lerp(last, mid, ease((t - last.t) / 0.7));
 }
