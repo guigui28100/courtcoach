@@ -72,7 +72,7 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
   const isFaultEnd = p.k === "ue" || p.k === "fe";
 
   // Après un rebond, la balle repart vers le fond ; le joueur la frappe à hauteur de coup.
-  const postBounce = (from: V, dirFrom: V, receiver: Who, beyond: number, zc: number, fixed?: number) => {
+  const postBounce = (from: V, dirFrom: V, receiver: Who, beyond: number, zc: number, fixed?: number, target?: { x: number; y: number }) => {
     const hx = from.x - dirFrom.x;
     const hy = from.y - dirFrom.y;
     const len = Math.hypot(hx, hy) || 1;
@@ -82,8 +82,9 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
     const dc = fixed ?? Math.min(9, Math.max(1.8, (dy + beyond) / Math.max(Math.abs(dir.y), 0.3)));
     const vIn = len > 0 ? 18 : 12;
     const vh = Math.min(12, Math.max(6, 0.5 * vIn));
-    const T = dc / vh;
-    const to: V = { x: Math.min(12.5, Math.max(-1.5, from.x + dir.x * dc)), y: from.y + dir.y * dc, z: zc };
+    let to: V = { x: Math.min(12.5, Math.max(-1.5, from.x + dir.x * dc)), y: from.y + dir.y * dc, z: zc };
+    if (target) to = { x: target.x, y: target.y, z: zc };
+    const T = target ? Math.max(0.35, dist2(from, to) / vh) : dc / vh;
     return { to, T, f: ballistic(from, to, T) };
   };
 
@@ -102,7 +103,9 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
       C = { ...B[i] }; // volée : l'autre joueur frappe tout de suite, sans rebond
     } else if (i < n - 1) {
       const zc = Math.abs(B[i].y - NET_Y) < 5 ? 1.2 : 0.9;
-      const pb = postBounce(B[i], C, receiver, 1.4, zc, HIT_DIST);
+      // retour de service : le relanceur attend derrière la ligne de fond, près du couloir du côté où arrive le service
+      const spot = i === 0 ? { x: B[0].x >= XC ? cb.x2 - 0.4 : cb.x1 + 0.4, y: sideOf(receiver) === "B" ? cb.y1 + 0.5 : cb.y0 - 0.5 } : undefined;
+      const pb = postBounce(B[i], C, receiver, 1.4, zc, HIT_DIST, spot);
       push(pb.f, pb.T, i, hitter);
       C = pb.to;
     } else {
@@ -139,7 +142,21 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
         push(fall, Tf, n, faulter);
         return { samples, dur: cursor + dt + TAIL, contacts, bounces, ends: "net" };
       }
-      if (vol(i)) return { samples, dur: cursor + dt + TAIL, contacts, bounces, ends: "winner" }; // volée sans suite : l'échange s'arrête là
+      if (vol(i)) {
+        // volée gagnante : le volleyeur frappe (on le voit au filet), puis il retourne au fond pendant que la balle finit sa course
+        if (p.k === "win" && p.by === receiver) {
+          const Cv: V = { ...B[i] };
+          contacts.push({ t: cursor, who: receiver, x: Cv.x, y: Cv.y, z: Cv.z, volley: true });
+          const farY = sideOf(receiver) === "B" ? cb.y0 + 2.5 : cb.y1 - 2.5;
+          const tgt: V = { x: XC + (XC - Cv.x) * 0.8, y: farY, z: BALL_R };
+          const Tv = flightTime(Cv, tgt, 20);
+          push(ballistic(Cv, tgt, Tv), Tv, n, receiver);
+          bounces.push({ t: cursor, x: tgt.x, y: tgt.y, out: false });
+          const pbv = postBounce(tgt, Cv, other(receiver), 3.5, 1.4);
+          push(pbv.f, pbv.T, n, receiver);
+        }
+        return { samples, dur: cursor + dt + TAIL, contacts, bounces, ends: "winner" };
+      }
       // coup gagnant ou ace : la balle poursuit sa route derrière le fond
       const pb = postBounce(B[i], C, receiver, 3.5, 1.4);
       push(pb.f, pb.T, i, hitter);
@@ -149,7 +166,7 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
   return { samples, dur: cursor + dt + TAIL, contacts, bounces, ends: "winner" };
 }
 
-/** Position d'un joueur à l'instant t : après sa frappe il revient vers le milieu du fond de court, puis rejoint son prochain point de frappe. */
+/** Position d'un joueur à l'instant t : après sa frappe il revient vers le milieu du fond de court (sauf après une volée : il reste au filet), puis rejoint son prochain point de frappe. */
 export function playerAt(who: Who, rally: Rally, court: Court, server: Who, t: number): { x: number; y: number } {
   const cb = courtBox(court);
   const baseY = sideOf(who) === "B" ? cb.y1 + 0.8 : cb.y0 - 0.8;
@@ -157,7 +174,10 @@ export function playerAt(who: Who, rally: Rally, court: Court, server: Who, t: n
   const ease = (u: number) => { const e = Math.min(1, Math.max(0, u)); return e * e * (3 - 2 * e); };
   const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: number) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
   void server;
-  const keys = [{ t: -1, x: mid.x, y: mid.y, first: true }, ...rally.contacts.filter((c) => c.who === who).map((c) => ({ t: c.t, x: c.x, y: c.y, first: false }))];
+  const mine = rally.contacts.filter((c) => c.who === who);
+  // le relanceur attend déjà à l'endroit de son retour (derrière la ligne de fond, près du couloir)
+  const wait = who !== server && mine.length ? { x: mine[0].x, y: baseY } : mid;
+  const keys = [{ t: -1, x: wait.x, y: wait.y, first: true, volley: false }, ...mine.map((c) => ({ t: c.t, x: c.x, y: c.y, first: false, volley: !!c.volley }))];
   if (t <= keys[0].t) return { x: keys[0].x, y: keys[0].y };
   for (let i = 0; i < keys.length - 1; i++) {
     const a = keys[i];
@@ -166,6 +186,7 @@ export function playerAt(who: Who, rally: Rally, court: Court, server: Who, t: n
       const s = (t - a.t) / (b.t - a.t || 1);
       if (a.first) return lerp(a, b, ease((s - 0.35) / 0.65));
       // 1) retour vers le milieu juste après la frappe, 2) départ vers la prochaine frappe
+      if (a.volley) return lerp(a, b, ease((t - a.t - 0.1) / Math.max(0.05, b.t - a.t - 0.1))); // après une volée : il reste au filet
       const gap = b.t - a.t;
       const back = Math.min(0.9, 0.55 * gap); // temps pour revenir vers le milieu (jamais plus de 0,9 s)
       const u = t - a.t;
@@ -174,6 +195,6 @@ export function playerAt(who: Who, rally: Rally, court: Court, server: Who, t: n
     }
   }
   const last = keys[keys.length - 1];
-  if (last.first) return { x: last.x, y: last.y };
+  if (last.first || last.volley) return { x: last.x, y: last.y };
   return lerp(last, mid, ease((t - last.t) / 0.9));
 }

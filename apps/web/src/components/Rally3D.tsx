@@ -62,24 +62,27 @@ export default function Rally3D({ setup, point, deuce, names, onEnd }: { setup: 
   const cb = courtBox(court);
   // commentaires « comme à la télé » (deux commentateurs ; phrases écrites à l'avance, rien n'est envoyé)
   const [talk, setTalk] = useState(() => { try { return localStorage.getItem("cc-commentaires") !== "non"; } catch { return true; } });
-  const [voice, setVoice] = useState(false);
+  const [voice, setVoice] = useState(() => { try { return localStorage.getItem("cc-voix") !== "non"; } catch { return true; } });
   const lines = useMemo(() => (rally ? commentary(setup, point, deuce, rally, names) : []), [rally, setup, point, deuce, names.me, names.opp]);
+  // texte lu à voix haute : sans aucun prénom (« l'enfant », « l'adversaire »), mêmes phrases et mêmes instants que les sous-titres
+  const spoken = useMemo(() => (rally ? commentary(setup, point, deuce, rally, { me: "Mon enfant", opp: "Adversaire" }) : []), [rally, setup, point, deuce]);
   let lineIdx = -1;
   for (let k = 0; k < lines.length && lines[k].t <= tNow; k++) lineIdx = k;
   const speech = typeof window !== "undefined" && "speechSynthesis" in window ? window.speechSynthesis : null;
   const [hasVoice, setHasVoice] = useState(false);
   useEffect(() => {
     if (!speech) return;
-    const check = () => setHasVoice(speech.getVoices().some((v) => v.lang.startsWith("fr") && v.localService));
+    const check = () => setHasVoice(speech.getVoices().some((v) => v.lang.startsWith("fr")));
     check();
     speech.addEventListener?.("voiceschanged", check);
     return () => speech.removeEventListener?.("voiceschanged", check);
   }, [speech]);
-  // la voix : seulement les voix installées sur l'appareil (jamais une voix qui passe par Internet)
+  // la voix : une voix française de l'appareil (on préfère celles installées dessus) ; le texte lu ne contient jamais de prénom
   useEffect(() => {
     if (!speech || !voice || !talk || !playing || lineIdx < 0) return;
-    const l = lines[lineIdx];
-    const fr = speech.getVoices().filter((v) => v.lang.startsWith("fr") && v.localService);
+    const l = spoken[lineIdx] ?? lines[lineIdx];
+    const all = speech.getVoices().filter((v) => v.lang.startsWith("fr"));
+    const fr = all.some((v) => v.localService) ? all.filter((v) => v.localService) : all;
     if (!fr.length) return;
     speech.cancel();
     const u = new SpeechSynthesisUtterance(l.text);
@@ -962,7 +965,7 @@ export default function Rally3D({ setup, point, deuce, names, onEnd }: { setup: 
           🎙️ Commentateurs : {talk ? "oui" : "non"}
         </button>
         {talk && hasVoice && (
-          <button type="button" aria-pressed={voice} className={"min-h-10 rounded border px-3 " + (voice ? "border-ink bg-ink text-white" : "border-line bg-white")} onClick={() => { setVoice(!voice); speech?.cancel(); }}>
+          <button type="button" aria-pressed={voice} className={"min-h-10 rounded border px-3 " + (voice ? "border-ink bg-ink text-white" : "border-line bg-white")} onClick={() => { const v = !voice; setVoice(v); speech?.cancel(); try { localStorage.setItem("cc-voix", v ? "oui" : "non"); } catch { /* ignoré */ } }}>
             🔊 Voix : {voice ? "oui" : "non"}
           </button>
         )}

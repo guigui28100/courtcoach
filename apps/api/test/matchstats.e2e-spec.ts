@@ -155,7 +155,7 @@ describe("statistiques de match en direct", () => {
     const prog: Point = P("me", "opp", { by: "me", t: [[3, 15], [7.5, 3], [6.2, 19], [8.8, 3], [8.4, 19], [10, 3], [9.8, 19]] });
     expect(ids(prog)).toContain("me:progr");
   });
-  it("3D : le joueur retourne au fond après une volée et le smash est une frappe haute", () => {
+  it("3D : le joueur reste au filet après une volée et le smash est une frappe haute", () => {
     const setup = defaultSetup();
     // l'adversaire volleye au filet puis le point se termine par un smash de « moi »
     const pt: Point = P("me", "opp", { by: "me", shot: "sm", t: [[3, 15], [6, 9], [8, 18], [4, 2]], v: [1] });
@@ -166,8 +166,7 @@ describe("statistiques de match en direct", () => {
     const volleyer = r.contacts.find((c) => c.volley)!;
     const net = playerAt(volleyer.who, r, courtOf(setup), "opp", volleyer.t);
     const later = playerAt(volleyer.who, r, courtOf(setup), "opp", r.dur);
-    expect(Math.abs(later.y - 11.885)).toBeGreaterThan(Math.abs(net.y - 11.885) + 3); // revenu vers le fond
-    expect(Math.abs(later.x - net.x)).toBeGreaterThanOrEqual(0);
+    expect(Math.abs(later.y - net.y)).toBeLessThan(0.5); // il ne retourne PAS au fond après une volée
     expect(schemasOf(setup, pt, true).some((x) => x.id === "smash")).toBe(true);
   });
   it("commentateurs : des phrases dans l'ordre, deux voix, la fin du point est annoncée", () => {
@@ -188,7 +187,8 @@ describe("statistiques de match en direct", () => {
     const pt: Point = P("opp", "me", { len: 4, k: "win", by: "opp", t: [[3, 8], [5.5, 20], [8, 6], [3, 19]] });
     const r = build(setup, pt, true)!;
     // contact k+1 = frappe de la balle qui a rebondi en k
-    for (let k = 0; k < 3; k++) {
+    // (le retour de service, k = 0, a sa propre place : près du milieu derrière la ligne de fond)
+    for (let k = 1; k < 3; k++) {
       const b = r.bounces[k];
       const c = r.contacts[k + 1];
       expect(Math.hypot(c.x - b.x, c.y - b.y)).toBeCloseTo(HIT_DIST, 1);
@@ -254,5 +254,23 @@ describe("statistiques de match en direct", () => {
     const st = computeStats(setup, [p]);
     const rallyBalls = st.zones.me.rally.reduce((a, c) => a + c.n, 0) + st.zones.opp.rally.reduce((a, c) => a + c.n, 0) + st.zones.me.ret.reduce((a, c) => a + c.n, 0) + st.zones.opp.ret.reduce((a, c) => a + c.n, 0);
     expect(rallyBalls).toBe(1); // seule la balle qui a rebondi compte
+  });
+});
+
+describe("rejeu 3D : retour de service et volée gagnante", () => {
+  it("le relanceur attend près du couloir derrière la ligne de fond ; après une volée gagnante il reste au filet", () => {
+    const s = defaultSetup();
+    const court = courtOf(s);
+    const ret = build(s, { w: "me", s: "me", f1: true, k: "win", by: "me", len: 3, t: [[9.2, 6], [3, 16], [6, 4]] } as any, true)!;
+    const first = ret.contacts.find((c) => c.who === "opp")!;
+    expect(Math.abs(first.x - 9.6)).toBeLessThan(1);
+    expect(first.y).toBeLessThan(0);
+    const wait = playerAt("opp", ret, court, "me", 0);
+    expect(Math.abs(wait.x - first.x)).toBeLessThan(0.01);
+    const vol = build(s, { w: "opp", s: "me", f1: true, k: "win", by: "opp", len: 3, t: [[7, 6], [3, 16], [5, 9]], v: [2] } as any, true)!;
+    const vc = vol.contacts.find((c) => c.who === "opp" && c.volley)!;
+    expect(vc).toBeTruthy();
+    const end = playerAt("opp", vol, court, "me", vol.dur - 0.05);
+    expect(Math.abs(end.y - vc.y)).toBeLessThan(0.5);
   });
 });
