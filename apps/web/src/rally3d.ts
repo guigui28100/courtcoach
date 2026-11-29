@@ -72,7 +72,7 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
   const isFaultEnd = p.k === "ue" || p.k === "fe";
 
   // Après un rebond, la balle repart vers le fond ; le joueur la frappe à hauteur de coup.
-  const postBounce = (from: V, dirFrom: V, receiver: Who, beyond: number, zc: number, fixed?: number) => {
+  const postBounce = (from: V, dirFrom: V, receiver: Who, beyond: number, zc: number, fixed?: number, target?: { x: number; y: number }) => {
     const hx = from.x - dirFrom.x;
     const hy = from.y - dirFrom.y;
     const len = Math.hypot(hx, hy) || 1;
@@ -82,8 +82,9 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
     const dc = fixed ?? Math.min(9, Math.max(1.8, (dy + beyond) / Math.max(Math.abs(dir.y), 0.3)));
     const vIn = len > 0 ? 18 : 12;
     const vh = Math.min(12, Math.max(6, 0.5 * vIn));
-    const T = dc / vh;
-    const to: V = { x: Math.min(12.5, Math.max(-1.5, from.x + dir.x * dc)), y: from.y + dir.y * dc, z: zc };
+    let to: V = { x: Math.min(12.5, Math.max(-1.5, from.x + dir.x * dc)), y: from.y + dir.y * dc, z: zc };
+    if (target) to = { x: target.x, y: target.y, z: zc };
+    const T = target ? Math.max(0.35, dist2(from, to) / vh) : dc / vh;
     return { to, T, f: ballistic(from, to, T) };
   };
 
@@ -102,7 +103,9 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
       C = { ...B[i] }; // volée : l'autre joueur frappe tout de suite, sans rebond
     } else if (i < n - 1) {
       const zc = Math.abs(B[i].y - NET_Y) < 5 ? 1.2 : 0.9;
-      const pb = postBounce(B[i], C, receiver, 1.4, zc, HIT_DIST);
+      // retour de service : le relanceur se tient près du milieu, juste derrière la ligne de fond (pas collé au couloir)
+      const spot = i === 0 ? { x: XC + (B[0].x - XC) * 0.45, y: sideOf(receiver) === "B" ? cb.y1 + 0.5 : cb.y0 - 0.5 } : undefined;
+      const pb = postBounce(B[i], C, receiver, 1.4, zc, HIT_DIST, spot);
       push(pb.f, pb.T, i, hitter);
       C = pb.to;
     } else {
@@ -139,7 +142,21 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
         push(fall, Tf, n, faulter);
         return { samples, dur: cursor + dt + TAIL, contacts, bounces, ends: "net" };
       }
-      if (vol(i)) return { samples, dur: cursor + dt + TAIL, contacts, bounces, ends: "winner" }; // volée sans suite : l'échange s'arrête là
+      if (vol(i)) {
+        // volée gagnante : le volleyeur frappe (on le voit au filet), puis il retourne au fond pendant que la balle finit sa course
+        if (p.k === "win" && p.by === receiver) {
+          const Cv: V = { ...B[i] };
+          contacts.push({ t: cursor, who: receiver, x: Cv.x, y: Cv.y, z: Cv.z, volley: true });
+          const farY = sideOf(receiver) === "B" ? cb.y0 + 2.5 : cb.y1 - 2.5;
+          const tgt: V = { x: XC + (XC - Cv.x) * 0.8, y: farY, z: BALL_R };
+          const Tv = flightTime(Cv, tgt, 20);
+          push(ballistic(Cv, tgt, Tv), Tv, n, receiver);
+          bounces.push({ t: cursor, x: tgt.x, y: tgt.y, out: false });
+          const pbv = postBounce(tgt, Cv, other(receiver), 3.5, 1.4);
+          push(pbv.f, pbv.T, n, receiver);
+        }
+        return { samples, dur: cursor + dt + TAIL, contacts, bounces, ends: "winner" };
+      }
       // coup gagnant ou ace : la balle poursuit sa route derrière le fond
       const pb = postBounce(B[i], C, receiver, 3.5, 1.4);
       push(pb.f, pb.T, i, hitter);

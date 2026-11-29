@@ -256,3 +256,18 @@ describe("statistiques de match en direct", () => {
     expect(rallyBalls).toBe(1); // seule la balle qui a rebondi compte
   });
 });
+
+describe("rejeu 3D : retour de service et volée gagnante", () => {
+  it("le relanceur se place près du milieu, et le volleyeur d'une volée gagnante retourne au fond", () => {
+    const s = defaultSetup();
+    const court = courtOf(s);
+    const cb = courtBox(court);
+    const ret = build(s, { w: "me", s: "me", f1: true, k: "win", by: "me", len: 3, t: [[9.2, 6], [3, 16], [6, 4]] } as any, true)!;
+    const first = ret.contacts.find((c) => c.who === "opp")!;
+    expect(Math.abs(first.x - (cb.x1 + cb.x2) / 2)).toBeLessThan(3);
+    const vol = build(s, { w: "opp", s: "me", f1: true, k: "win", by: "opp", len: 3, t: [[7, 6], [3, 16], [5, 9]], v: [2] } as any, true)!;
+    expect(vol.contacts.some((c) => c.who === "opp" && c.volley)).toBe(true);
+    const end = playerAt("opp", vol, court, "me", vol.dur - 0.05);
+    expect(end.y).toBeLessThan(2);
+  });
+});
