@@ -1,7 +1,7 @@
 import { build, flightTime } from "../../web/src/rally3d";
 import { balls, patterns } from "../../web/src/tactics";
 import { describe, it, expect } from "vitest";
-import { defaultSetup, replay, step, initial, serverOf, judgeServe, judgeRally, COURTS, zoneOf, computeStats, pointsText, serviceBox, type Point, type Setup, type Who } from "../../web/src/matchStats";
+import { defaultSetup, replay, step, initial, serverOf, judgeServe, judgeRally, COURTS, zoneOf, setEnding, endsWithWinner, computeStats, pointsText, serviceBox, type Point, type Setup, type Who } from "../../web/src/matchStats";
 
 const P = (w: Who, s: Who, extra: Partial<Point> = {}): Point => ({ w, s, f1: true, k: "win", by: w, len: 4, ...extra });
 const play = (setup: Setup, seq: Who[]) => { let st = initial(setup); for (const w of seq) st = step(setup, st, w); return st; };
@@ -150,5 +150,14 @@ describe("statistiques de match en direct", () => {
     expect(b.length).toBe(5);
     expect(b[0].label).toContain("Service");
     expect(patterns(setup, pts).find((x) => x.id === "serve1")!.me.n).toBe(1);
+  });
+  it("fin du point : coup gagnant ou faute, le gagnant du point ne change pas", () => {
+    const p = P("opp", "me", { k: "ue", by: "me", len: 3 });
+    const w = setEnding(p, "win");
+    expect(w).toMatchObject({ k: "win", by: "opp", w: "opp" });
+    expect(endsWithWinner(w)).toBe(true);
+    expect(setEnding(w, "fe")).toMatchObject({ k: "fe", by: "me", w: "opp" });
+    expect(endsWithWinner(P("me", "me", { k: "ace", len: 1 }))).toBe(true);
+    expect(setEnding(P("me", "me", { k: "ace" }), "ue").k).toBe("ace");
   });
 });

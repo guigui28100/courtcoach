@@ -249,6 +249,14 @@ export function setsText(st: State) {
   return st.sets.map((s) => (s.mtb ? `${s.m > s.o ? "1-0" : "0-1"} (${s.tb})` : `${s.m}-${s.o}${s.tb !== undefined ? `(${s.tb})` : ""}`)).join("  ");
 }
 
+/** Change la façon dont un point s'est terminé : coup gagnant, faute provoquée ou faute directe (le gagnant du point ne change pas). */
+export function setEnding(p: Point, k: "win" | "ue" | "fe"): Point {
+  if (p.k === "ace" || p.k === "df") return p;
+  if (k === "win") return { ...p, k: "win", by: p.w, f: undefined, fk: undefined };
+  return { ...p, k, by: other(p.w) };
+}
+export const endsWithWinner = (p: Point) => p.k === "win" || p.k === "ace";
+
 /* ───────── Zones du terrain ───────── */
 export type ZCell = { n: number; won: number };
 export type ZGrid = ZCell[]; // 9 cases : profondeur (0 filet, 1 milieu, 2 fond) x 3 + colonne (0 gauche, 1 centre, 2 droite, vue de l'écran)

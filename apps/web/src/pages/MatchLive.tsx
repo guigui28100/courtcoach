@@ -5,7 +5,7 @@ import { balls as ballInfo, patterns as tacPatterns, pointStory, tacticReading }
 import { RANKINGS } from "../types";
 import {
   Point, Setup, Who, other, defaultSetup, replay, serverOf, isDeuceSide, serviceBox, serverSpot, judgeServe, judgeRally, computeStats,
-  pointsText, setsText, readOut, DEPTH_LABEL, type ZGrid, pctText, COURTS, courtOf, courtBox, type CourtId, SHOTS, shotLabel, ZONE_LABEL, X1, X2, XC, Y0, Y1, NET_Y, SERVICE_LEN, type Stats, type PS,
+  pointsText, setsText, readOut, setEnding, endsWithWinner, DEPTH_LABEL, type ZGrid, pctText, COURTS, courtOf, courtBox, type CourtId, SHOTS, shotLabel, ZONE_LABEL, X1, X2, XC, Y0, Y1, NET_Y, SERVICE_LEN, type Stats, type PS,
 } from "../matchStats";
 
 /* ───────── Mémoire du navigateur (rien n'est envoyé sur Internet) ───────── */
@@ -48,7 +48,7 @@ export default function MatchLive() {
 
   if (view === "setup") return <Setup0 onStart={create} onBack={() => setView("home")} />;
   if (view === "live" && match) return <Live m={match} onSave={update} onBilan={() => setView("bilan")} onHome={() => setView("home")} />;
-  if (view === "bilan" && match) return <Bilan m={match} onBack={() => setView(match.done ? "home" : "live")} />;
+  if (view === "bilan" && match) return <Bilan m={match} onUpdate={update} onBack={() => setView(match.done ? "home" : "live")} />;
   return (
     <Page>
       <h1 className="font-serif text-3xl">Statistiques d'un match en direct</h1>
@@ -319,10 +319,13 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
             <button className="min-h-9 rounded border border-line px-2 text-xs" onClick={() => setView3d(true)}>🎬 Revoir en 3D</button>
             <button className="min-h-9 rounded border border-line px-2 text-xs" onClick={() => edit((p) => ({ ...p, w: other(p.w), by: p.k === "df" || p.k === "ace" ? p.by : other(p.by), k: p.k === "ace" || p.k === "df" ? "win" : p.k }))}>↔ Inverser</button>
           </div>
-          {(lp.k === "ue" || lp.k === "fe") && (
-            <button className="mt-1 min-h-9 rounded border border-line px-2 text-xs" onClick={() => edit((p) => ({ ...p, k: p.k === "ue" ? "fe" : "ue" }))}>
-              {lp.k === "ue" ? "C'était une faute provoquée (l'autre jouait très bien)" : "Finalement : faute directe"}
-            </button>
+          {lp.k !== "ace" && lp.k !== "df" && (
+            <div className="mt-1 flex flex-wrap gap-1">
+              <span className="text-xs text-muted">Fin du point :</span>
+              {([["win", "🏆 Coup gagnant"], ["fe", "Faute provoquée"], ["ue", "Faute directe"]] as const).map(([k, l]) => (
+                <button key={k} className={"min-h-9 rounded-full border px-2 text-xs " + (lp.k === k ? "border-ink bg-ink text-white" : "border-line")} onClick={() => edit((p) => setEnding(p, k))}>{l}</button>
+              ))}
+            </div>
           )}
           {lp.k !== "ace" && lp.k !== "df" && (
             <div className="mt-1 flex flex-wrap gap-1">
@@ -339,7 +342,7 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
         <div className="fixed inset-0 z-50 overflow-auto bg-chalk p-3">
           <div className="mx-auto max-w-2xl">
             <button className="min-h-11 rounded border border-line bg-white px-3" onClick={() => setView3d(false)}>✕ Fermer</button>
-            <Replay m={{ ...m, points }} nm={nm} startAt={last} />
+            <Replay m={{ ...m, points }} nm={nm} startAt={last} onEdit={(k, f) => { const np = points.map((q, j) => (j === k ? f(q) : q)); setPoints(np); persist(np, angry); }} />
           </div>
         </div>
       )}
@@ -373,17 +376,19 @@ function scoreLabel(c: ReturnType<typeof replay>["ctx"][number]) {
   const pts = c.tb || c.mtb ? `${c.pm}-${c.po}` : c.pm >= 3 && c.po >= 3 ? (c.pm === c.po ? "40-40" : c.pm > c.po ? "Av-40" : "40-Av") : `${PTS[Math.min(c.pm, 3)]}-${PTS[Math.min(c.po, 3)]}`;
   return `Set ${c.set + 1} · jeux ${c.gm}-${c.go} · ${pts}`;
 }
-function Replay({ m, nm, startAt = 0 }: { m: Stored; nm: string; startAt?: number }) {
+function Replay({ m, nm, startAt = 0, onEdit }: { m: Stored; nm: string; startAt?: number; onEdit?: (k: number, f: (p: Point) => Point) => void }) {
   const { ctx } = useMemo(() => replay(m.setup, m.points), [m]);
   const n = m.points.length;
   const [i, setI] = useState(Math.min(startAt, Math.max(0, n - 1)));
   const [auto, setAuto] = useState(false);
   const [only, setOnly] = useState(false);
+  const [onlyWin, setOnlyWin] = useState(false);
   if (!n) return null;
+  const winners = m.points.filter(endsWithWinner).length;
   const withT = (k: number) => !!m.points[k].t?.length;
   const step = (d: 1 | -1) => {
     let k = i + d;
-    while (k >= 0 && k < n && only && m.points[k].len < 5) k += d;
+    while (k >= 0 && k < n && ((only && m.points[k].len < 5) || (onlyWin && !endsWithWinner(m.points[k])))) k += d;
     if (k >= 0 && k < n) setI(k);
   };
   const p = m.points[i];
@@ -401,7 +406,15 @@ function Replay({ m, nm, startAt = 0 }: { m: Stored; nm: string; startAt?: numbe
         <button type="button" className="min-h-11 rounded-lg border-2 border-line bg-white px-3 font-medium disabled:opacity-40" disabled={i >= n - 1} onClick={() => step(1)} aria-label="Point suivant">▶</button>
       </div>
       <input type="range" aria-label="Choisir le point" className="mt-2 w-full" min={0} max={n - 1} value={i} onChange={(e) => setI(Number(e.target.value))} />
-      <p className="my-2 rounded-lg bg-white p-2 text-sm"><b>Point pour {p.w === "me" ? nm : "l'adversaire"}</b> · {why} · {p.len} balle{p.len > 1 ? "s" : ""}</p>
+      <p className="my-2 rounded-lg bg-white p-2 text-sm"><b>Point pour {p.w === "me" ? nm : "l'adversaire"}</b> · {endsWithWinner(p) ? <b className="rounded bg-green-100 px-1.5 text-green-900">🏆 Terminé par un coup gagnant{p.k === "ace" ? " (ace)" : ""}</b> : <span>pas de coup gagnant : {why}</span>} · {p.len} balle{p.len > 1 ? "s" : ""}</p>
+      {onEdit && p.k !== "ace" && p.k !== "df" && (
+        <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="text-muted">Comment le point s'est terminé :</span>
+          {([["win", "🏆 Coup gagnant"], ["fe", "Faute provoquée"], ["ue", "Faute directe"]] as const).map(([k, l]) => (
+            <button key={k} type="button" aria-pressed={p.k === k} className={"min-h-9 rounded-full border px-2.5 " + (p.k === k ? "border-ink bg-ink text-white" : "border-line bg-white")} onClick={() => onEdit(i, (q) => setEnding(q, k))}>{l}</button>
+          ))}
+        </div>
+      )}
       {withT(i) ? (
         <Rally3D
           setup={m.setup}
@@ -428,6 +441,7 @@ function Replay({ m, nm, startAt = 0 }: { m: Stored; nm: string; startAt?: numbe
       })()}
       <div className="mt-2 flex flex-wrap gap-3 text-sm">
         <label className="flex min-h-10 items-center gap-2"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Enchaîner les points tout seul</label>
+        <label className="flex min-h-10 items-center gap-2"><input type="checkbox" checked={onlyWin} onChange={(e) => setOnlyWin(e.target.checked)} /> Seulement les coups gagnants ({winners})</label>
         <label className="flex min-h-10 items-center gap-2"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> Seulement les échanges de 5 balles ou plus</label>
       </div>
     </div>
@@ -522,7 +536,7 @@ function TacticsBlock({ m, nm }: { m: Stored; nm: string }) {
 function Row({ label, a, b }: { label: string; a: ReactNode; b: ReactNode }) {
   return <tr className="border-t border-line"><td className="py-2 pr-2 text-right font-semibold tabular-nums">{a}</td><td className="px-2 py-2 text-center text-muted">{label}</td><td className="py-2 pl-2 font-semibold tabular-nums">{b}</td></tr>;
 }
-function Bilan({ m, onBack }: { m: Stored; onBack: () => void }) {
+function Bilan({ m, onBack, onUpdate }: { m: Stored; onBack: () => void; onUpdate: (m: Stored) => void }) {
   const s: Stats = useMemo(() => computeStats(m.setup, m.points), [m]);
   const { st } = useMemo(() => replay(m.setup, m.points), [m]);
   const nm = m.setup.me.trim() || "Mon enfant";
@@ -577,7 +591,7 @@ function Bilan({ m, onBack }: { m: Stored; onBack: () => void }) {
 
       <h2 className="mt-6 font-serif text-xl">Revoir le match point par point</h2>
       <p className="text-sm text-muted">Chaque échange est rejoué en 3D, vu depuis le sol : la balle, ses rebonds et sa trajectoire qui reste dessinée.</p>
-      <Replay m={m} nm={nm} />
+      <Replay m={m} nm={nm} onEdit={(k, f) => onUpdate({ ...m, points: m.points.map((q, j) => (j === k ? f(q) : q)), updated: new Date().toISOString() })} />
 
       <TacticsBlock m={m} nm={nm} />
 
