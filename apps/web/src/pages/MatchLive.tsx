@@ -3,7 +3,7 @@ import { Page } from "../components/ui";
 import { RANKINGS } from "../types";
 import {
   Point, Setup, Who, other, defaultSetup, replay, serverOf, isDeuceSide, serviceBox, serverSpot, judgeServe, judgeRally, computeStats,
-  pointsText, setsText, readOut, pctText, COURTS, courtOf, courtBox, type CourtId, SHOTS, shotLabel, ZONE_LABEL, X1, X2, XC, Y0, Y1, NET_Y, SERVICE_LEN, type Stats, type PS,
+  pointsText, setsText, readOut, DEPTH_LABEL, type ZGrid, pctText, COURTS, courtOf, courtBox, type CourtId, SHOTS, shotLabel, ZONE_LABEL, X1, X2, XC, Y0, Y1, NET_Y, SERVICE_LEN, type Stats, type PS,
 } from "../matchStats";
 
 /* ───────── Mémoire du navigateur (rien n'est envoyé sur Internet) ───────── */
@@ -173,8 +173,10 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
   const persist = (p: Point[], a: number, done = false) => onSave({ ...m, points: p, angry: a, done, updated: new Date().toISOString() });
   const snap = () => setHist((h) => [...h.slice(-150), { points, cur, angry, last }]);
 
-  const finish = (p: Point) => {
+  const finish = (p0: Point) => {
     snap();
+    const r1 = (n: number) => Math.round(n * 10) / 10;
+    const p: Point = cur.taps.length ? { ...p0, t: cur.taps.map((q) => [r1(q.x), r1(q.y)] as [number, number]) } : p0;
     const np = [...points, p];
     setPoints(np);
     setCur(freshCur());
@@ -185,8 +187,7 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
   };
   const fault = (shooter: Who, at: Tap | null) => {
     // faute pendant l'échange (dehors ou filet)
-    finish({ w: other(shooter), s: server, f1: cur.f1, k: "ue", by: shooter, len: cur.taps.length, z: cur.z });
-    void at;
+    finish({ w: other(shooter), s: server, f1: cur.f1, k: "ue", by: shooter, len: cur.taps.length, z: cur.z, f: at ? [Math.round(at.x * 10) / 10, Math.round(at.y * 10) / 10] : undefined, fk: at ? "out" : "net" });
   };
   const serveFault = (at: Tap | null) => {
     if (cur.sn === 1) { snap(); setCur({ ...freshCur(), sn: 2, fault: at }); setLast(null); }
@@ -353,6 +354,64 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
   );
 }
 
+/* ───────── Zones du terrain ───────── */
+function ZoneMap({ grid, serve, depthTop }: { grid: ZGrid; serve?: boolean; depthTop: "fond" | "filet" }) {
+  const total = grid.reduce((a, c) => a + c.n, 0);
+  const cols = serve ? ["Sur la T", "Au corps", "Extérieur"] : ["Gauche", "Centre", "Droite"];
+  const rows = depthTop === "fond" ? [2, 1, 0] : [0, 1, 2];
+  if (!total) return <p className="text-sm text-muted">Pas encore de balle notée ici.</p>;
+  return (
+    <div>
+      <div className="mb-1 grid grid-cols-3 gap-1 pl-0 text-center text-xs text-muted">{cols.map((c) => <span key={c}>{c}</span>)}</div>
+      <div className="grid gap-1">
+        {rows.map((d) => (
+          <div key={d} className="grid grid-cols-3 gap-1">
+            {[0, 1, 2].map((l) => {
+              const c = grid[d * 3 + l];
+              const w = c.n ? Math.round((c.won / c.n) * 100) : null;
+              const bg = w === null ? "#eee" : w >= 55 ? "#cfe8d4" : w <= 45 ? "#f4cfc8" : "#ece6c8";
+              return (
+                <div key={l} className="rounded p-1.5 text-center text-xs text-ink" style={{ background: bg }} title={DEPTH_LABEL[d]}>
+                  <div className="font-semibold">{c.n ? `${Math.round((c.n / total) * 100)} %` : "—"}</div>
+                  <div>{c.n ? `gagné ${w} %` : ""}</div>
+                  <div className="text-[11px] text-ink/70">{c.n ? `perdu ${100 - (w ?? 0)} %` : ""}</div>
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      <div className="mt-1 text-center text-xs text-muted">{depthTop === "fond" ? "↑ fond du court · filet en bas ↓" : "↑ filet · fond du court en bas ↓"}</div>
+    </div>
+  );
+}
+function ZonesBlock({ s, nm }: { s: Stats; nm: string }) {
+  const [who, setWho] = useState<Who>("me");
+  const [kind, setKind] = useState<"rally" | "ret" | "serve">("rally");
+  const z = s.zones[who];
+  const e = s.errs[who];
+  const opp = who === "me" ? "l'adversaire" : nm;
+  return (
+    <>
+      <h2 className="mt-6 font-serif text-xl">Où tombent les balles</h2>
+      <p className="text-sm text-muted">Chaque case : part des balles jouées là, puis points gagnés et perdus quand la balle a été jouée dans cette zone (vue de l'écran, chez {opp}).</p>
+      <div className="mt-2 flex gap-2">
+        <Choice on={who === "me"} onClick={() => setWho("me")}>{nm}</Choice>
+        <Choice on={who === "opp"} onClick={() => setWho("opp")}>Adversaire</Choice>
+      </div>
+      <div className="mt-2 flex gap-2">
+        <Choice on={kind === "rally"} onClick={() => setKind("rally")}>Échanges</Choice>
+        <Choice on={kind === "ret"} onClick={() => setKind("ret")}>Retours</Choice>
+        <Choice on={kind === "serve"} onClick={() => setKind("serve")}>Service</Choice>
+      </div>
+      <div className="mt-3 max-w-md">
+        <ZoneMap grid={z[kind]} serve={kind === "serve"} depthTop={who === "me" ? "fond" : "filet"} />
+      </div>
+      <p className="mt-3 text-sm text-muted">Fautes de {who === "me" ? nm : "l'adversaire"} : {e.net} au filet · {e.long} trop longues · {e.wide} sur le côté.</p>
+    </>
+  );
+}
+
 /* ───────── 3. Bilan ───────── */
 function Row({ label, a, b }: { label: string; a: ReactNode; b: ReactNode }) {
   return <tr className="border-t border-line"><td className="py-2 pr-2 text-right font-semibold tabular-nums">{a}</td><td className="px-2 py-2 text-center text-muted">{label}</td><td className="py-2 pl-2 font-semibold tabular-nums">{b}</td></tr>;
@@ -409,6 +468,8 @@ function Bilan({ m, onBack }: { m: Stored; onBack: () => void }) {
         ))}
       </div>
       <p className="mt-2 text-sm text-muted">Points gagnés au service : côté droit (égalité) {pctText(a.deuce.won, a.deuce.n)}, côté gauche (avantage) {pctText(a.ad.won, a.ad.n)}.</p>
+
+      <ZonesBlock s={s} nm={nm} />
 
       <h2 className="mt-6 font-serif text-xl">Longueur des échanges</h2>
       <p className="text-sm text-muted">Moyenne {s.avgLen.toFixed(1)} balles · le plus long : {s.longest} balles.</p>

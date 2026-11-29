@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { defaultSetup, replay, step, initial, serverOf, judgeServe, judgeRally, COURTS, computeStats, pointsText, serviceBox, type Point, type Setup, type Who } from "../../web/src/matchStats";
+import { defaultSetup, replay, step, initial, serverOf, judgeServe, judgeRally, COURTS, zoneOf, computeStats, pointsText, serviceBox, type Point, type Setup, type Who } from "../../web/src/matchStats";
 
 const P = (w: Who, s: Who, extra: Partial<Point> = {}): Point => ({ w, s, f1: true, k: "win", by: w, len: 4, ...extra });
 const play = (setup: Setup, seq: Who[]) => { let st = initial(setup); for (const w of seq) st = step(setup, st, w); return st; };
@@ -86,6 +86,25 @@ describe("statistiques de match en direct", () => {
     expect(judgeServe("me", true, 3.5, 6, o).ok).toBe(false);  // au-delà de la ligne de service orange
     expect(judgeRally("me", 1, 5, 21.5, o).kind).toBe("out");  // dehors sur 18 m, dedans sur 23,77 m
     expect(judgeRally("me", 1, 5, 21.5).kind).toBe("in");
+  });
+  it("zones : où tombent les balles, points gagnés par zone, fautes", () => {
+    const c = COURTS.normal;
+    expect(zoneOf(5.5, 1, c)).toMatchObject({ depth: 2, lane: 1, side: "T" });
+    expect(zoneOf(2, 9, c)).toMatchObject({ depth: 0, lane: 0 });
+    const pts: Point[] = [
+      // moi au service : service sur la T, retour adverse long, ma balle chez l'adversaire au fond à droite, point gagné
+      P("me", "me", { len: 3, t: [[5, 8], [5.5, 22], [8.5, 2]], z: "T" }),
+      // faute directe de l'adversaire, dehors sur le côté
+      P("me", "me", { k: "ue", by: "opp", len: 2, t: [[3, 8], [5, 20]], f: [10.5, 3], fk: "out" }),
+      // faute au filet de moi
+      P("opp", "me", { k: "ue", by: "me", len: 2, t: [[3, 8], [5, 20]], fk: "net" }),
+    ];
+    const st = computeStats(defaultSetup(), pts);
+    expect(st.zones.me.serve.reduce((a, x) => a + x.n, 0)).toBe(3);
+    expect(st.zones.me.rally[2 * 3 + 2]).toEqual({ n: 1, won: 1 });
+    expect(st.zones.opp.ret.reduce((a, x) => a + x.n, 0)).toBe(3);
+    expect(st.errs.opp.wide).toBe(1);
+    expect(st.errs.me.net).toBe(1);
   });
   it("statistiques : service, retour, fautes, points importants", () => {
     const s = defaultSetup();

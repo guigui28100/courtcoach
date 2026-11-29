@@ -27,6 +27,9 @@ export type Point = {
   shot?: string; // type du dernier coup
   len: number; // nombre de balles dedans (service compris)
   z?: "T" | "C" | "W"; // direction du service rentré
+  t?: [number, number][]; // endroit de chaque rebond (en mètres), service compris
+  f?: [number, number]; // endroit touché pour une faute dans l'échange
+  fk?: "net" | "out"; // faute au filet ou dehors
 };
 
 export const SHOTS: { id: string; label: string }[] = [
@@ -246,6 +249,22 @@ export function setsText(st: State) {
   return st.sets.map((s) => (s.mtb ? `${s.m > s.o ? "1-0" : "0-1"} (${s.tb})` : `${s.m}-${s.o}${s.tb !== undefined ? `(${s.tb})` : ""}`)).join("  ");
 }
 
+/* ───────── Zones du terrain ───────── */
+export type ZCell = { n: number; won: number };
+export type ZGrid = ZCell[]; // 9 cases : profondeur (0 filet, 1 milieu, 2 fond) x 3 + colonne (0 gauche, 1 centre, 2 droite, vue de l'écran)
+export const emptyGrid = (): ZGrid => Array.from({ length: 9 }, () => ({ n: 0, won: 0 }));
+export const DEPTH_LABEL = ["Près du filet", "Milieu du court", "Fond du court"];
+export function zoneOf(x: number, y: number, c: Court) {
+  const dist = Math.abs(y - NET_Y);
+  const half = c.len / 2;
+  const depth = dist < c.serv ? 0 : dist > half - half * 0.23 ? 2 : 1;
+  const rel = (x - XC) / (c.wid / 2);
+  const lane = rel < -1 / 3 ? 0 : rel > 1 / 3 ? 2 : 1;
+  return { side: sideOfY(y), depth, lane, idx: depth * 3 + lane };
+}
+export type Zones = { rally: ZGrid; ret: ZGrid; serve: ZGrid };
+export type Errs = { net: number; long: number; wide: number };
+
 /* ───────── Statistiques ───────── */
 export type PS = {
   won: number;
@@ -288,6 +307,8 @@ export type Stats = {
   streak: { me: number; opp: number };
   bySet: { me: number; opp: number }[];
   games: { me: number; opp: number };
+  zones: { me: Zones; opp: Zones };
+  errs: { me: Errs; opp: Errs };
 };
 
 const blank = (): PS => ({
@@ -298,6 +319,9 @@ const blank = (): PS => ({
 
 export function computeStats(setup: Setup, pts: Point[]): Stats {
   const { ctx, st } = replay(setup, pts);
+  const court = courtOf(setup);
+  const zones = { me: { rally: emptyGrid(), ret: emptyGrid(), serve: emptyGrid() }, opp: { rally: emptyGrid(), ret: emptyGrid(), serve: emptyGrid() } };
+  const errs = { me: { net: 0, long: 0, wide: 0 }, opp: { net: 0, long: 0, wide: 0 } };
   const S = { me: blank(), opp: blank() };
   const buckets = [
     { id: "c", label: "Courts (1 à 3 balles)", n: 0, meWon: 0 },
@@ -373,6 +397,34 @@ export function computeStats(setup: Setup, pts: Point[]): Stats {
       S.opp.critN++;
       S[p.w].critWon++;
     }
+    if (p.t) {
+      p.t.forEach(([x, y], k) => {
+        const hitter: Who = k % 2 === 0 ? p.s : other(p.s);
+        const z = zoneOf(x, y, court);
+        if (k === 0) {
+          // service : profondeur dans la boîte de service, colonne = direction (T, corps, extérieur)
+          const dist = Math.abs(y - NET_Y);
+          const d = dist < court.serv / 3 ? 0 : dist < (2 * court.serv) / 3 ? 1 : 2;
+          const l = serveZone(p.s, x, court);
+          const cell = zones[hitter].serve[d * 3 + (l === "T" ? 0 : l === "C" ? 1 : 2)];
+          cell.n++;
+          if (p.w === hitter) cell.won++;
+          return;
+        }
+        const cell = zones[hitter][k === 1 ? "ret" : "rally"][z.idx];
+        cell.n++;
+        if (p.w === hitter) cell.won++;
+      });
+    }
+    if (p.k === "ue" || p.k === "fe") {
+      const e = errs[p.by];
+      if (p.fk === "net" || (!p.f && p.fk !== "out")) e.net++;
+      else if (p.f) {
+        const bx = courtBox(court);
+        if (p.f[0] < bx.x1 || p.f[0] > bx.x2) e.wide++;
+        else e.long++;
+      }
+    }
     const b = p.len <= 3 ? buckets[0] : p.len <= 7 ? buckets[1] : buckets[2];
     b.n++;
     if (p.w === "me") b.meWon++;
@@ -393,7 +445,7 @@ export function computeStats(setup: Setup, pts: Point[]): Stats {
     void lose;
   });
   const games = { me: st.sets.reduce((a, s) => a + (s.mtb ? 0 : s.m), st.gm), opp: st.sets.reduce((a, s) => a + (s.mtb ? 0 : s.o), st.go) };
-  return { total: pts.length, me: S.me, opp: S.opp, avgLen: pts.length ? sum / pts.length : 0, longest, buckets, momentum, streak, bySet, games };
+  return { total: pts.length, me: S.me, opp: S.opp, avgLen: pts.length ? sum / pts.length : 0, longest, buckets, momentum, streak, bySet, games, zones, errs };
 }
 
 export const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : null);
