@@ -1,7 +1,7 @@
-import { build, flightTime, HIT_DIST } from "../../web/src/rally3d";
+import { build, flightTime, HIT_DIST, playerAt } from "../../web/src/rally3d";
 import { balls, patterns, schemasOf } from "../../web/src/tactics";
 import { describe, it, expect } from "vitest";
-import { defaultSetup, replay, step, initial, serverOf, judgeServe, judgeRally, COURTS, zoneOf, setEnding, endsWithWinner, computeStats, pointsText, serviceBox, lastShotIsVolley, type Point, type Setup, type Who } from "../../web/src/matchStats";
+import { courtOf, defaultSetup, replay, step, initial, serverOf, judgeServe, judgeRally, COURTS, zoneOf, setEnding, endsWithWinner, computeStats, pointsText, serviceBox, lastShotIsVolley, type Point, type Setup, type Who } from "../../web/src/matchStats";
 
 const P = (w: Who, s: Who, extra: Partial<Point> = {}): Point => ({ w, s, f1: true, k: "win", by: w, len: 4, ...extra });
 const play = (setup: Setup, seq: Who[]) => { let st = initial(setup); for (const w of seq) st = step(setup, st, w); return st; };
@@ -153,6 +153,21 @@ describe("statistiques de match en direct", () => {
     // débordement progressif : trois balles de plus en plus ouvertes du même côté
     const prog: Point = P("me", "opp", { by: "me", t: [[3, 15], [7.5, 3], [6.2, 19], [8.8, 3], [8.4, 19], [10, 3], [9.8, 19]] });
     expect(ids(prog)).toContain("me:progr");
+  });
+  it("3D : le joueur retourne au fond après une volée et le smash est une frappe haute", () => {
+    const setup = defaultSetup();
+    // l'adversaire volleye au filet puis le point se termine par un smash de « moi »
+    const pt: Point = P("me", "opp", { by: "me", shot: "sm", t: [[3, 15], [6, 9], [8, 18], [4, 2]], v: [1] });
+    const r = build(setup, pt, true)!;
+    const last = r.contacts[r.contacts.length - 1];
+    expect(last.smash).toBe(true);
+    expect(last.z).toBeGreaterThan(2);
+    const volleyer = r.contacts.find((c) => c.volley)!;
+    const net = playerAt(volleyer.who, r, courtOf(setup), "opp", volleyer.t);
+    const later = playerAt(volleyer.who, r, courtOf(setup), "opp", r.dur);
+    expect(Math.abs(later.y - 11.885)).toBeGreaterThan(Math.abs(net.y - 11.885) + 3); // revenu vers le fond
+    expect(Math.abs(later.x - net.x)).toBeGreaterThanOrEqual(0);
+    expect(schemasOf(setup, pt, true).some((x) => x.id === "smash")).toBe(true);
   });
   it("3D : le joueur frappe toujours à la même distance du rebond", () => {
     const setup = defaultSetup();
