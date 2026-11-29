@@ -175,6 +175,11 @@ export default function Rally3D({ setup, point, deuce, names, onEnd }: { setup: 
       return u * u * (3 - 2 * u);
     };
     const lerp3 = (a: V3, b: V3, t: number): V3 => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t });
+    const tone = (hex: string, k: number) => {
+      const n = parseInt(hex.slice(1), 16);
+      const f = (v: number) => Math.max(0, Math.min(255, Math.round(v * k)));
+      return `rgb(${f((n >> 16) & 255)},${f((n >> 8) & 255)},${f(n & 255)})`;
+    };
     const capsule = (a: V3, b: V3, wa: number, wb: number, col: string) => {
       const pa = proj(a);
       const pb = proj(b);
@@ -184,7 +189,16 @@ export default function Rally3D({ setup, point, deuce, names, onEnd }: { setup: 
       const ang = Math.atan2(pb.y - pa.y, pb.x - pa.x);
       const nx = -Math.sin(ang);
       const ny = Math.cos(ang);
-      g.fillStyle = col;
+      // ombrage : plus clair à gauche, plus sombre à droite (lumière du dessus-gauche)
+      if (col.startsWith("#") && col.length === 7) {
+        const x0 = Math.min(pa.x - ra, pb.x - rb);
+        const x1 = Math.max(pa.x + ra, pb.x + rb);
+        const gr = g.createLinearGradient(x0, 0, x1 + 0.01, 0);
+        gr.addColorStop(0, tone(col, 1.1));
+        gr.addColorStop(0.45, col);
+        gr.addColorStop(1, tone(col, 0.74));
+        g.fillStyle = gr;
+      } else g.fillStyle = col;
       g.beginPath();
       g.moveTo(pa.x + nx * ra, pa.y + ny * ra);
       g.lineTo(pb.x + nx * rb, pb.y + ny * rb);
@@ -453,6 +467,7 @@ export default function Rally3D({ setup, point, deuce, names, onEnd }: { setup: 
       const side = who === "me" ? 1 : -1; // côté du bras qui frappe
       const s = who === "me" ? 0.84 : 0.97;
       const shirt = who === "me" ? "#e08a2e" : "#2f6fa8";
+      const shirtDark = who === "me" ? "#b8671a" : "#1f5384";
       const shorts = who === "me" ? "#243a63" : "#ecebe6";
       const hair = who === "me" ? "#3a281c" : "#1f1a17";
       const raw = playerAt(who, rally, court, point.s, tNow);
@@ -485,8 +500,10 @@ export default function Rally3D({ setup, point, deuce, names, onEnd }: { setup: 
       const bell = c ? Math.max(0, 1 - Math.abs(dt) / 0.3) : 0;
       const lift = serve ? 0.14 * bell : 0;
       const dip = c ? Math.min(0.4, Math.max(0, (0.95 - c.z) * 0.5)) * bell * s : 0;
-      const hipZ = 0.95 * s - dip + lift;
-      const shZ = hipZ + 0.52 * s;
+      // position d'attente : un peu fléchi, léger rebond ; en course : plus bas et penché
+      const ready = (1 - run) * (c && Math.abs(dt) < 0.9 ? 1 : 0.6);
+      const hipZ = 0.95 * s - dip + lift - 0.05 * s * ready * (0.6 + 0.4 * Math.sin(tNow * 9)) - 0.04 * s * run;
+      const shZ = hipZ + 0.53 * s;
       // ombres au sol (deux couches pour l'adoucir)
       for (const [rx, ry, al] of [[0.62, 0.4, 0.12], [0.42, 0.27, 0.2]] as const) {
         const shp: V3[] = [];
@@ -525,67 +542,197 @@ export default function Rally3D({ setup, point, deuce, names, onEnd }: { setup: 
       // épaules : tournent en préparation, s'ouvrent à l'accompagnement
       const th = q < 0 ? -q * 0.9 : -q * 0.7;
       const N: V3 = { x: bx + mx * 0.17 * run, y: by + my * 0.17 * run + fwd * 0.03, z: shZ };
-      const sw = 0.19 * s;
-      const rs: V3 = { x: N.x + side * sw * Math.cos(th), y: N.y - fwd * sw * Math.sin(th), z: N.z };
-      const ls: V3 = { x: N.x - side * sw * Math.cos(th), y: N.y + fwd * sw * Math.sin(th), z: N.z };
-      const hw = 0.11 * s;
+      const sw = 0.2 * s;
+      const rs: V3 = { x: N.x + side * sw * Math.cos(th), y: N.y - fwd * sw * Math.sin(th), z: N.z - 0.03 * s };
+      const ls: V3 = { x: N.x - side * sw * Math.cos(th), y: N.y + fwd * sw * Math.sin(th), z: N.z - 0.03 * s };
+      const hw = 0.105 * s;
       const hr: V3 = { x: bx + side * hw, y: by, z: hipZ };
       const hl: V3 = { x: bx - side * hw, y: by, z: hipZ };
+      const wr: V3 = { x: (rs.x + hr.x) / 2 - side * 0.01, y: (rs.y + hr.y) / 2, z: (rs.z + hr.z) / 2 };
+      const wl: V3 = { x: (ls.x + hl.x) / 2 + side * 0.01, y: (ls.y + hl.y) / 2, z: (ls.z + hl.z) / 2 };
+      // vers quoi regarde le joueur, par rapport à la caméra (face, dos ou profil)
+      const ex = cam.eye.x - bx;
+      const ey = cam.eye.y - by;
+      const cf = (fwd * ey) / (Math.hypot(ex, ey) || 1); // 1 = de face, -1 = de dos
+      const pFa = proj({ x: bx, y: by, z: shZ });
+      const pFb = proj({ x: bx, y: by + fwd * 0.4, z: shZ });
+      const faceSx = pFa && pFb ? Math.sign(pFb.x - pFa.x) || 1 : 1;
       // jambes : foulée selon la distance parcourue
       const ph = (raw.x * 0.9 + raw.y * 1.1) * 2.4;
       const amp = 0.42 * run;
       const foot = (sg: number): V3 => {
         const p2 = ph + (sg > 0 ? 0 : Math.PI);
-        return { x: bx + sg * 0.14 * s + mx * Math.sin(p2) * amp, y: by + my * Math.sin(p2) * amp - fwd * 0.02, z: 0.04 + lift + Math.max(0, Math.cos(p2)) * 0.15 * run };
+        return { x: bx + sg * 0.15 * s + mx * Math.sin(p2) * amp, y: by + my * Math.sin(p2) * amp - fwd * 0.02, z: 0.05 + lift + Math.max(0, Math.cos(p2)) * 0.16 * run };
       };
       const frt = foot(side);
       const flt = foot(-side);
-      const knee = (hip: V3, ft: V3): V3 => ({ x: (hip.x + ft.x) / 2, y: (hip.y + ft.y) / 2 + fwd * (0.1 * s + dip * 0.5), z: (hip.z + ft.z) / 2 + 0.02 });
-      const kr = knee(hr, frt);
-      const kl = knee(hl, flt);
+      const knee = (hip: V3, ft: V3, sg: number): V3 => ({ x: (hip.x + ft.x) / 2 + sg * 0.04 * s, y: (hip.y + ft.y) / 2 + fwd * (0.1 * s + dip * 0.5 + 0.05 * run), z: (hip.z + ft.z) / 2 + 0.02 });
+      const kr = knee(hr, frt, side);
+      const kl = knee(hl, flt, -side);
       const leg = (hip: V3, kn: V3, ft: V3) => {
-        const mid = lerp3(hip, kn, 0.55);
-        capsule(kn, ft, 0.095 * s, 0.07 * s, SKIN);
-        capsule(hip, mid, 0.17 * s, 0.15 * s, shorts);
-        capsule(mid, kn, 0.13 * s, 0.1 * s, SKIN);
-        capsule({ x: ft.x, y: ft.y, z: ft.z + 0.03 }, { x: ft.x, y: ft.y + fwd * 0.17, z: ft.z + 0.01 }, 0.1 * s, 0.085 * s, "#f6f6f2");
+        const mid = lerp3(hip, kn, 0.6);
+        const calf = lerp3(kn, ft, 0.35);
+        const sock = lerp3(kn, ft, 0.82);
+        capsule(kn, calf, 0.105 * s, 0.115 * s, SKIN); // mollet
+        capsule(calf, sock, 0.115 * s, 0.075 * s, SKIN);
+        capsule(sock, ft, 0.08 * s, 0.08 * s, "#f4f4f0"); // chaussette
+        capsule(hip, mid, 0.19 * s, 0.16 * s, shorts);
+        capsule(mid, kn, 0.15 * s, 0.11 * s, SKIN); // cuisse sous le short
+        const toe: V3 = { x: ft.x, y: ft.y + fwd * 0.2, z: ft.z + 0.015 };
+        capsule({ x: ft.x, y: ft.y, z: ft.z + 0.05 }, toe, 0.1 * s, 0.085 * s, "#fafaf6"); // chaussure
+        capsule({ x: ft.x, y: ft.y, z: ft.z + 0.012 }, { x: toe.x, y: toe.y, z: toe.z - 0.012 }, 0.105 * s, 0.09 * s, who === "me" ? "#e08a2e" : "#2f6fa8"); // semelle
+        // ombre de contact du pied
+        const pfoot = proj({ x: ft.x, y: ft.y, z: 0.002 });
+        if (pfoot) {
+          g.beginPath();
+          g.ellipse(pfoot.x, pfoot.y, (F * 0.16) / pfoot.d, (F * 0.06) / pfoot.d, 0, 0, Math.PI * 2);
+          g.fillStyle = "rgba(0,0,0,.28)";
+          g.fill();
+        }
       };
       leg(side > 0 ? hl : hr, side > 0 ? kl : kr, side > 0 ? flt : frt);
-      // bras libre
+      // bras libre : il balance en courant
       const gx = Math.max(0, -q);
-      const lh: V3 = { x: N.x - side * 0.28 * s, y: N.y + fwd * (0.3 + 0.28 * gx) * s, z: N.z - (0.28 - 0.16 * gx) * s };
+      const swing = Math.sin(ph + Math.PI) * 0.2 * run;
+      const lh: V3 = { x: N.x - side * 0.28 * s + mx * swing, y: N.y + fwd * (0.3 + 0.28 * gx) * s + my * swing, z: N.z - (0.28 - 0.16 * gx) * s };
       const le: V3 = { x: (ls.x + lh.x) / 2 - side * 0.06, y: (ls.y + lh.y) / 2, z: (ls.z + lh.z) / 2 - 0.1 * s };
-      capsule(ls, le, 0.085 * s, 0.07 * s, shirt);
+      const lme = lerp3(ls, le, 0.7);
+      capsule(ls, lme, 0.11 * s, 0.095 * s, shirt); // manche
+      capsule(lme, le, 0.08 * s, 0.07 * s, SKIN);
       capsule(le, lh, 0.07 * s, 0.055 * s, SKIN);
+      capsule(lerp3(le, lh, 0.8), lh, 0.06 * s, 0.06 * s, "#f4f4f0"); // bracelet éponge
+      { const pLh = proj(lh); if (pLh) { g.beginPath(); g.arc(pLh.x, pLh.y, Math.max(1.2, (F * 0.045 * s) / pLh.d), 0, Math.PI * 2); g.fillStyle = SKIN; g.fill(); } }
       // jambe avant (celle côté raquette), puis le tronc
       leg(side > 0 ? hr : hl, side > 0 ? kr : kl, side > 0 ? frt : flt);
-      const torso = [rs, ls, hl, hr].map(proj);
-      if (torso.every((p) => p)) {
+      const torsoPts = [rs, ls, wl, hl, hr, wr].map(proj);
+      if (torsoPts.every((p) => p)) {
+        const tp = torsoPts as { x: number; y: number }[];
+        const minX = Math.min(...tp.map((p) => p.x));
+        const maxX = Math.max(...tp.map((p) => p.x));
+        const gr = g.createLinearGradient(minX, 0, maxX + 0.01, 0);
+        gr.addColorStop(0, tone(shirt, 1.1));
+        gr.addColorStop(0.5, shirt);
+        gr.addColorStop(1, shirtDark);
         g.beginPath();
-        torso.forEach((p, i) => (i ? g.lineTo(p!.x, p!.y) : g.moveTo(p!.x, p!.y)));
+        tp.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
         g.closePath();
-        g.fillStyle = shirt;
+        g.fillStyle = gr;
         g.fill();
-        g.lineWidth = 1;
-        g.strokeStyle = "rgba(0,0,0,.18)";
+        g.lineWidth = 0.8;
+        g.strokeStyle = "rgba(0,0,0,.16)";
         g.stroke();
+        // bandes sur les côtés du maillot et col
+        const sideLine = (a: V3, b: V3) => line(a, b, 0.018 * s, who === "me" ? "rgba(255,255,255,.55)" : "rgba(255,255,255,.7)");
+        sideLine(lerp3(rs, ls, 0.12), lerp3(hr, hl, 0.12));
+        sideLine(lerp3(rs, ls, 0.88), lerp3(hr, hl, 0.88));
+        if (cf > 0.2) {
+          const nl = proj({ x: N.x - side * 0.05, y: N.y, z: N.z + 0.04 });
+          const nr = proj({ x: N.x + side * 0.05, y: N.y, z: N.z + 0.04 });
+          const nb = proj({ x: N.x, y: N.y, z: N.z - 0.1 * s });
+          if (nl && nr && nb) {
+            g.beginPath();
+            g.moveTo(nl.x, nl.y);
+            g.lineTo(nr.x, nr.y);
+            g.lineTo(nb.x, nb.y);
+            g.closePath();
+            g.fillStyle = SKIN;
+            g.fill();
+          }
+        } else if (cf < -0.2) {
+          line(lerp3(rs, ls, 0.1), lerp3(rs, ls, 0.9), 0.025 * s, "rgba(0,0,0,.18)"); // empiècement du dos
+        }
       }
       capsule(hl, hr, 0.1 * s, 0.1 * s, shorts);
-      capsule(N, { x: N.x, y: N.y, z: N.z + 0.1 * s }, 0.09 * s, 0.08 * s, SKIN);
-      // tête
+      line(lerp3(hl, hr, 0.0), lerp3(hl, hr, 1.0), 0.02 * s, "rgba(255,255,255,.35)"); // ceinture
+      capsule({ x: N.x, y: N.y, z: N.z - 0.01 }, { x: N.x, y: N.y, z: N.z + 0.1 * s }, 0.085 * s, 0.075 * s, SKIN);
+      // tête : de face (visage), de dos (cheveux) ou de profil
       const H: V3 = { x: N.x, y: N.y + fwd * 0.02, z: N.z + 0.2 * s };
       const ph0 = proj(H);
       if (ph0) {
         const hr0 = (F * 0.105 * s) / ph0.d;
+        const hg = g.createRadialGradient(ph0.x - hr0 * 0.3, ph0.y - hr0 * 0.35, hr0 * 0.1, ph0.x, ph0.y, hr0 * 1.1);
+        hg.addColorStop(0, tone(SKIN, 1.08));
+        hg.addColorStop(1, tone(SKIN, 0.82));
         g.beginPath();
         g.arc(ph0.x, ph0.y, hr0, 0, Math.PI * 2);
-        g.fillStyle = SKIN;
+        g.fillStyle = hg;
         g.fill();
-        g.beginPath();
-        g.arc(ph0.x, ph0.y - hr0 * 0.05, hr0 * 1.04, Math.PI * 1.02, Math.PI * 1.98);
-        g.closePath();
-        g.fillStyle = hair;
-        g.fill();
+        if (cf < -0.35) {
+          // de dos : les cheveux couvrent la tête, une oreille de chaque côté
+          g.beginPath();
+          g.arc(ph0.x, ph0.y - hr0 * 0.04, hr0 * 1.03, 0, Math.PI * 2);
+          g.fillStyle = hair;
+          g.fill();
+          for (const ex2 of [-1, 1]) {
+            g.beginPath();
+            g.ellipse(ph0.x + ex2 * hr0 * 1.0, ph0.y + hr0 * 0.1, hr0 * 0.13, hr0 * 0.2, 0, 0, Math.PI * 2);
+            g.fillStyle = tone(SKIN, 0.92);
+            g.fill();
+          }
+          g.beginPath();
+          g.arc(ph0.x, ph0.y + hr0 * 0.55, hr0 * 0.42, 0, Math.PI, false);
+          g.fillStyle = tone(hair, 1.2);
+          g.fill();
+        } else if (cf > 0.35) {
+          // de face : cheveux sur le dessus, deux yeux, nez
+          g.beginPath();
+          g.arc(ph0.x, ph0.y - hr0 * 0.05, hr0 * 1.04, Math.PI * 1.02, Math.PI * 1.98);
+          g.lineTo(ph0.x + hr0 * 0.95, ph0.y - hr0 * 0.1);
+          g.quadraticCurveTo(ph0.x, ph0.y - hr0 * 0.55, ph0.x - hr0 * 0.95, ph0.y - hr0 * 0.1);
+          g.closePath();
+          g.fillStyle = hair;
+          g.fill();
+          if (who === "opp") {
+            // casquette blanche avec visière
+            g.beginPath();
+            g.arc(ph0.x, ph0.y - hr0 * 0.1, hr0 * 1.08, Math.PI, Math.PI * 2);
+            g.closePath();
+            g.fillStyle = "#f4f4ee";
+            g.fill();
+            g.beginPath();
+            g.ellipse(ph0.x, ph0.y - hr0 * 0.12, hr0 * 1.1, hr0 * 0.28, 0, 0, Math.PI);
+            g.fillStyle = "#cfd2d6";
+            g.fill();
+          }
+          g.fillStyle = "#2a1c14";
+          for (const ex2 of [-1, 1]) {
+            g.beginPath();
+            g.arc(ph0.x + ex2 * hr0 * 0.34, ph0.y + hr0 * 0.1, Math.max(0.7, hr0 * 0.07), 0, Math.PI * 2);
+            g.fill();
+          }
+          g.beginPath();
+          g.moveTo(ph0.x, ph0.y + hr0 * 0.14);
+          g.lineTo(ph0.x - hr0 * 0.07, ph0.y + hr0 * 0.4);
+          g.lineTo(ph0.x + hr0 * 0.07, ph0.y + hr0 * 0.4);
+          g.closePath();
+          g.fillStyle = tone(SKIN, 0.86);
+          g.fill();
+        } else {
+          // profil : cheveux à l'arrière, nez et visage du côté où il regarde
+          g.beginPath();
+          g.arc(ph0.x - faceSx * hr0 * 0.12, ph0.y - hr0 * 0.04, hr0 * 1.03, faceSx > 0 ? Math.PI * 0.45 : -Math.PI * 0.45 - Math.PI * 0.1, faceSx > 0 ? Math.PI * 1.55 : Math.PI * 0.55 + Math.PI * 0.1, faceSx < 0);
+          g.closePath();
+          g.fillStyle = hair;
+          g.fill();
+          g.beginPath();
+          g.arc(ph0.x + faceSx * hr0 * 1.02, ph0.y + hr0 * 0.12, hr0 * 0.16, 0, Math.PI * 2);
+          g.fillStyle = tone(SKIN, 0.95);
+          g.fill();
+          g.beginPath();
+          g.arc(ph0.x + faceSx * hr0 * 0.5, ph0.y + hr0 * 0.04, Math.max(0.7, hr0 * 0.07), 0, Math.PI * 2);
+          g.fillStyle = "#2a1c14";
+          g.fill();
+          if (who === "opp") {
+            g.beginPath();
+            g.arc(ph0.x, ph0.y - hr0 * 0.1, hr0 * 1.08, Math.PI, Math.PI * 2);
+            g.fillStyle = "#f4f4ee";
+            g.fill();
+            g.beginPath();
+            g.ellipse(ph0.x + faceSx * hr0 * 0.95, ph0.y - hr0 * 0.12, hr0 * 0.5, hr0 * 0.12, 0, 0, Math.PI * 2);
+            g.fillStyle = "#cfd2d6";
+            g.fill();
+          }
+        }
       }
       // bras de frappe + raquette
       let hu = norm3(sub3(head, rs));
@@ -599,42 +746,78 @@ export default function Rally3D({ setup, point, deuce, names, onEnd }: { setup: 
         head = { x: hand.x + hu.x * 0.5, y: hand.y + hu.y * 0.5, z: hand.z + hu.z * 0.5 };
       }
       const el: V3 = { x: (rs.x + hand.x) / 2 + side * 0.07, y: (rs.y + hand.y) / 2, z: (rs.z + hand.z) / 2 - 0.12 * s };
-      capsule(rs, el, 0.085 * s, 0.07 * s, shirt);
+      const rme = lerp3(rs, el, 0.7);
+      capsule(rs, rme, 0.11 * s, 0.095 * s, shirt);
+      capsule(rme, el, 0.08 * s, 0.07 * s, SKIN);
       capsule(el, hand, 0.07 * s, 0.055 * s, SKIN);
-      // manche de la raquette puis tamis
-      const throat: V3 = { x: hand.x + hu.x * 0.22, y: hand.y + hu.y * 0.22, z: hand.z + hu.z * 0.22 };
-      capsule(hand, throat, 0.03, 0.022, "#1d1d1d");
-      const top: V3 = { x: head.x + hu.x * 0.2, y: head.y + hu.y * 0.2, z: head.z + hu.z * 0.2 };
+      capsule(lerp3(el, hand, 0.78), hand, 0.06 * s, 0.06 * s, "#f4f4f0");
+      // manche de la raquette (grip) puis tamis
+      const butt: V3 = { x: hand.x - hu.x * 0.09, y: hand.y - hu.y * 0.09, z: hand.z - hu.z * 0.09 };
+      const throat: V3 = { x: hand.x + hu.x * 0.26, y: hand.y + hu.y * 0.26, z: hand.z + hu.z * 0.26 };
+      capsule(butt, throat, 0.042, 0.03, "#2a2c31"); // manche
+      capsule(butt, lerp3(butt, throat, 0.55), 0.048, 0.044, who === "me" ? "#f1d27a" : "#f4f4ee"); // grip
+      capsule(lerp3(butt, throat, 0.5), lerp3(butt, throat, 0.6), 0.05, 0.05, "#16181c"); // bande du grip
+      { const pH = proj(hand); if (pH) { g.beginPath(); g.arc(pH.x, pH.y, Math.max(1.4, (F * 0.05 * s) / pH.d), 0, Math.PI * 2); g.fillStyle = SKIN; g.fill(); } }
+      const top: V3 = { x: head.x + hu.x * 0.3, y: head.y + hu.y * 0.3, z: head.z + hu.z * 0.3 };
       const pt1 = proj(throat);
       const pt2 = proj(top);
       const pHd = proj(head);
       if (pt1 && pt2 && pHd) {
         const ang = Math.atan2(pt2.y - pt1.y, pt2.x - pt1.x);
         const lenPx = Math.hypot(pt2.x - pt1.x, pt2.y - pt1.y);
-        const majR = Math.max(3, lenPx / 2);
-        const minR = Math.max(2.4, (F * 0.13) / pHd.d);
+        const majR = Math.max(4, lenPx / 2);
+        // le tamis est vu de face ou de chant selon l'orientation du plan de frappe
+        const face = Math.max(0.35, Math.abs(cf) * 0.5 + 0.5);
+        const minR = Math.max(3, ((F * 0.17) / pHd.d) * face);
+        const fw = Math.max(2, (F * 0.034) / pHd.d);
+        const frame = who === "me" ? "#e08a2e" : "#3f86c6";
         g.save();
         g.translate((pt1.x + pt2.x) / 2, (pt1.y + pt2.y) / 2);
         g.rotate(ang);
+        // cordage : fond léger puis mailles
         g.beginPath();
         g.ellipse(0, 0, majR, minR, 0, 0, Math.PI * 2);
-        g.fillStyle = "rgba(240,240,235,.14)";
+        g.fillStyle = "rgba(246,246,238,.2)";
         g.fill();
-        g.strokeStyle = who === "me" ? "#d8d3c6" : "#eeeeee";
-        g.lineWidth = Math.max(1.4, (F * 0.022) / pHd.d);
-        g.stroke();
-        g.lineWidth = 0.6;
-        g.strokeStyle = "rgba(255,255,255,.4)";
-        for (let k = -2; k <= 2; k++) {
+        g.save();
+        g.clip();
+        g.lineWidth = 0.7;
+        g.strokeStyle = "rgba(255,255,255,.6)";
+        const nn = 6;
+        for (let k = -nn; k <= nn; k++) {
           g.beginPath();
-          g.moveTo(-majR * 0.9, (k * minR) / 3);
-          g.lineTo(majR * 0.9, (k * minR) / 3);
+          g.moveTo(-majR, (k * minR) / nn);
+          g.lineTo(majR, (k * minR) / nn);
           g.stroke();
           g.beginPath();
-          g.moveTo((k * majR) / 3, -minR * 0.9);
-          g.lineTo((k * majR) / 3, minR * 0.9);
+          g.moveTo((k * majR) / nn, -minR);
+          g.lineTo((k * majR) / nn, minR);
           g.stroke();
         }
+        g.restore();
+        // cadre épais : ombre, couleur, reflet
+        g.beginPath();
+        g.ellipse(0, 0, majR, minR, 0, 0, Math.PI * 2);
+        g.strokeStyle = "#15171b";
+        g.lineWidth = fw + 1.4;
+        g.stroke();
+        g.strokeStyle = frame;
+        g.lineWidth = fw;
+        g.stroke();
+        g.beginPath();
+        g.ellipse(0, -fw * 0.18, majR - fw * 0.1, minR - fw * 0.1, 0, Math.PI * 1.1, Math.PI * 1.85);
+        g.strokeStyle = "rgba(255,255,255,.55)";
+        g.lineWidth = Math.max(0.8, fw * 0.25);
+        g.stroke();
+        // cœur de la raquette : deux branches en V entre le manche et le tamis
+        g.strokeStyle = "#15171b";
+        g.lineWidth = Math.max(1.6, fw * 0.8);
+        g.beginPath();
+        g.moveTo(-majR - lenPx * 0.1, 0);
+        g.lineTo(-majR * 0.88, -minR * 0.5);
+        g.moveTo(-majR - lenPx * 0.1, 0);
+        g.lineTo(-majR * 0.88, minR * 0.5);
+        g.stroke();
         g.restore();
       }
     };
