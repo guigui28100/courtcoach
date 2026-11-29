@@ -233,6 +233,17 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
     if (pd.kind === "serve") serveFault(pd.t);
     else fault(pd.shooter ?? shooterNext, pd.t);
   };
+  // « Point terminé » : le coach dit lui-même qui gagne le point ; la raison (coup gagnant, faute…) se précise juste après
+  const endPoint = (w: Who) => {
+    const n = cur.taps.length;
+    if (n === 0) {
+      if (w === server) finish({ w, s: server, f1: cur.sn === 1, k: "ace", by: w, len: 0 });
+      else finish({ w, s: server, f1: false, k: "df", by: server, len: 0 });
+      return;
+    }
+    const lastHit: Who = (n - 1) % 2 === 0 ? server : other(server);
+    finish({ w, s: server, f1: cur.f1, k: w === lastHit && n === 1 ? "ace" : "win", by: w, len: n, z: cur.z });
+  };
   const net = () => {
     if (cur.taps.length === 0) serveFault(null);
     else fault(cur.taps.length % 2 === 0 ? server : other(server), null);
@@ -406,6 +417,13 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
           {cur.vol ? `Volée de ${name(volleyer)} : touche où il la frappe (re-touche ce bouton pour annuler)` : `Volée : ${name(volleyer)} reprend la balle avant le rebond`}
         </button>
       )}
+      <div className="rounded-lg border-2 border-ink bg-white p-2">
+        <div className="mb-1.5 text-sm font-semibold">🏁 Le point est terminé ? Touche le gagnant :</div>
+        <div className="grid grid-cols-2 gap-2">
+          <button className="min-h-12 rounded-lg border-2 text-sm font-semibold text-white" style={{ background: COL.me, borderColor: COL.me }} onClick={() => endPoint("me")}>Point pour {name("me")}</button>
+          <button className="min-h-12 rounded-lg border-2 text-sm font-semibold text-white" style={{ background: COL.opp, borderColor: COL.opp }} onClick={() => endPoint("opp")}>Point pour {name("opp")}</button>
+        </div>
+      </div>
       <div className="grid grid-cols-3 gap-2">
         <button className="min-h-12 rounded-lg border-2 border-line bg-white text-sm font-medium" onClick={net}>Filet</button>
         <button className="min-h-12 rounded-lg border-2 border-ink bg-ink text-sm font-medium text-white disabled:opacity-40" disabled={next === 0 || lastVolley} onClick={noReturn}>
