@@ -37,6 +37,9 @@ export function flightTime(a: V, b: V, speed: number, clearance = 1.12) {
   return Math.min(T, 3);
 }
 
+/** Distance (en mètres) entre le rebond et l'endroit où le joueur frappe : la même à chaque coup. */
+export const HIT_DIST = 2.2;
+
 export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
   if (!p.t || !p.t.length) return null;
   const court = courtOf(setup);
@@ -66,14 +69,14 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
   const n = B.length;
 
   // Après un rebond, la balle repart vers le fond ; le joueur la frappe à hauteur de coup.
-  const postBounce = (from: V, dirFrom: V, receiver: Who, beyond: number, zc: number) => {
+  const postBounce = (from: V, dirFrom: V, receiver: Who, beyond: number, zc: number, fixed?: number) => {
     const hx = from.x - dirFrom.x;
     const hy = from.y - dirFrom.y;
     const len = Math.hypot(hx, hy) || 1;
     const dir = { x: hx / len, y: hy / len };
     const baseY = sideOf(receiver) === "B" ? cb.y1 : cb.y0;
     const dy = Math.abs(baseY - from.y);
-    const dc = Math.min(9, Math.max(1.8, (dy + beyond) / Math.max(Math.abs(dir.y), 0.3)));
+    const dc = fixed ?? Math.min(9, Math.max(1.8, (dy + beyond) / Math.max(Math.abs(dir.y), 0.3)));
     const vIn = len > 0 ? 18 : 12;
     const vh = Math.min(12, Math.max(6, 0.5 * vIn));
     const T = dc / vh;
@@ -93,7 +96,7 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
       C = { ...B[i] }; // volée : l'autre joueur frappe tout de suite, sans rebond
     } else if (i < n - 1) {
       const zc = Math.abs(B[i].y - NET_Y) < 5 ? 1.2 : 0.9;
-      const pb = postBounce(B[i], C, receiver, 1.4, zc);
+      const pb = postBounce(B[i], C, receiver, 1.4, zc, HIT_DIST);
       push(pb.f, pb.T, i, hitter);
       C = pb.to;
     } else {
@@ -104,7 +107,7 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
         if (vol(i)) C = { ...B[i] };
         else {
           const zc = Math.abs(B[i].y - NET_Y) < 5 ? 1.2 : 0.9;
-          const pb = postBounce(B[i], C, receiver, 1.4, zc);
+          const pb = postBounce(B[i], C, receiver, 1.4, zc, HIT_DIST);
           push(pb.f, pb.T, i, hitter);
           C = pb.to;
         }

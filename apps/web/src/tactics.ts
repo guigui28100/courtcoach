@@ -53,6 +53,95 @@ export function pointStory(b: BallInfo[], p: Point, nm: string): string {
   return parts.join(" · ");
 }
 
+export type Schema = { who: Who; id: string; label: string; text: string };
+
+/** Les schémas tactiques employés dans UN point, joueur par joueur (règles écrites à l'avance, pas d'IA). */
+export function schemasOf(setup: Setup, p: Point, deuce: boolean): Schema[] {
+  const b = balls(setup, p, deuce);
+  if (!b || b.length < 2) return [];
+  const court = courtOf(setup);
+  const out: Schema[] = [];
+  const add = (who: Who, id: string, label: string, text: string) => {
+    if (!out.some((o) => o.who === who && o.id === id)) out.push({ who, id, label, text });
+  };
+  // où le joueur frappe : près du filet si son point de frappe en est à moins de 4,5 m (pour une volée, c'est l'endroit de la volée)
+  const atNet = (x: BallInfo) => Math.abs(x.cy - NET_Y) < 4.5;
+  const at = (i: number) => b.find((y) => y.i === i);
+  const wide = court.wid / 6;
+  const dirWord = (x: BallInfo) => (x.dir === "cross" ? "croisé" : x.dir === "line" ? "long de ligne" : "au centre");
+
+  for (const P of ["me", "opp"] as Who[]) {
+    const mine = b.filter((x) => x.hitter === P);
+    // 1. Montées au filet : la balle d'approche est suivie, deux balles plus loin, d'une frappe près du filet.
+    for (const x of mine) {
+      const next = at(x.i + 2);
+      if (!next || next.hitter !== P || !atNet(next)) continue;
+      const incoming = at(x.i - 1);
+      if (x.i === 0) add(P, "appr_direct", "Montée directe (service-volée)", "Le joueur monte au filet juste après son service.");
+      else if (x.i === 1) add(P, "appr_direct", "Montée directe sur le retour", "Le joueur monte au filet dès son retour de service.");
+      else if (incoming && incoming.depth === 0) add(P, "appr_short", "Montée sur balle courte", "Balle courte de l'adversaire : le joueur l'attaque et monte au filet (approche classique).");
+      else if (!atNet(x)) add(P, "appr_late", "Montée à contre-temps", "Le joueur monte au filet alors que l'échange se jouait encore au fond du court : l'adversaire ne l'attend pas.");
+      else add(P, "appr_direct", "Montée au filet", "Le joueur est monté au filet.");
+    }
+    // 2. Passing-shot : l'adversaire est au filet, la balle passe à côté de lui.
+    for (const x of mine) {
+      const prev = at(x.i - 1);
+      if (x.i < 1 || !prev || !atNet(prev) || x.depth === 0) continue;
+      const won = p.w === P && p.by === P && x.i === b.length - 1;
+      add(P, "passing", won ? `Passing-shot ${dirWord(x)} gagnant` : "Tentative de passing-shot", `L'adversaire est monté au filet : la balle est jouée ${dirWord(x)} pour le passer.`);
+    }
+    // 3. Amorti : balle courte jouée depuis le fond du court.
+    for (const x of mine) {
+      if (x.i < 1 || x.volley || x.depth !== 0) continue;
+      if (Math.abs(x.cy - NET_Y) > 6) add(P, "drop", "Amorti", "Balle très courte jouée depuis le fond du court pour attirer l'adversaire au filet.");
+    }
+    // 4. Contre-pied.
+    for (const x of mine) {
+      const prev = at(x.i - 1);
+      if (x.i < 1 || !prev) continue;
+      const rc = prev.cx - XC;
+      const rb = x.bx - XC;
+      if (Math.abs(rc) > 1.5 && Math.abs(rb) > 2 && rc * rb < 0) {
+        add(P, "behind", "Contre-pied", "Balle envoyée à l'opposé de l'endroit où l'adversaire venait de frapper : il est pris à contre-pied.");
+        break;
+      }
+    }
+    // 5. Fixation puis débordement ; débordement progressif.
+    const rally = mine.filter((x) => x.i >= 1 && !x.volley);
+    const side = (x: BallInfo) => (x.bx - XC < -wide ? -1 : x.bx - XC > wide ? 1 : 0);
+    for (let j = 1; j < rally.length; j++) {
+      const sj = side(rally[j]);
+      if (sj !== 0 && side(rally[j - 1]) === -sj && (j < 2 || side(rally[j - 2]) === -sj)) {
+        add(P, "fix", "Fixation puis débordement", "Plusieurs balles du même côté pour fixer l'adversaire, puis balle de l'autre côté pour le déborder.");
+        break;
+      }
+    }
+    for (let j = 2; j < rally.length; j++) {
+      const a = rally[j - 2], c1 = rally[j - 1], d = rally[j];
+      const s1 = side(a);
+      if (s1 !== 0 && side(c1) === s1 && side(d) === s1) {
+        const m1 = Math.abs(a.bx - XC), m2 = Math.abs(c1.bx - XC), m3 = Math.abs(d.bx - XC);
+        if (m2 > m1 + 0.6 && m3 > m2 + 0.6) { add(P, "progr", "Débordement progressif", "Chaque balle est jouée un peu plus loin sur le côté : l'adversaire est déplacé de plus en plus."); break; }
+      }
+    }
+  }
+  // 6. Ce que le coach a précisé pour la dernière balle (passing, lob, amorti).
+  if (p.shot && p.by) {
+    const lastBy = p.by;
+    if (p.shot === "lo") add(lastBy, "lob", "Lob", "Balle lobée au-dessus de l'adversaire monté au filet.");
+    if (p.shot === "am") add(lastBy, "drop", "Amorti", "Balle très courte pour surprendre l'adversaire.");
+    if (p.shot === "pa") add(lastBy, "passing", "Passing-shot", "Balle jouée pour passer l'adversaire monté au filet.");
+  }
+  return out;
+}
+
+/** Phrase de fin de point : les schémas utilisés, joueur par joueur. */
+export function schemaLine(list: Schema[], nm: string): string {
+  if (!list.length) return "";
+  const nameOf = (w: Who) => (w === "me" ? nm : "Adversaire");
+  return list.map((s) => `${s.label} (${nameOf(s.who)})`).join(" · ");
+}
+
 export type Pattern = { id: string; label: string; help: string; me: { n: number; won: number }; opp: { n: number; won: number } };
 const DEFS: { id: string; label: string; help: string }[] = [
   { id: "serve1", label: "Service + 1", help: "Le serveur joue la 3e balle (il attaque après son service)." },
@@ -65,6 +154,14 @@ const DEFS: { id: string; label: string; help: string }[] = [
   { id: "net", label: "Montée au filet", help: "Le joueur frappe une balle près du filet." },
   { id: "deep3", label: "Pression en fond de court", help: "Au moins 3 balles profondes jouées dans le point." },
   { id: "retdeep", label: "Retour profond", help: "Le retour retombe dans le dernier quart du court." },
+  { id: "appr_direct", label: "Montée directe", help: "Le joueur monte au filet juste après son service ou son retour." },
+  { id: "appr_short", label: "Montée sur balle courte", help: "Approche classique : balle courte de l'adversaire, attaque puis montée." },
+  { id: "appr_late", label: "Montée à contre-temps", help: "Le joueur monte alors que l'échange se jouait au fond du court." },
+  { id: "passing", label: "Passing-shot", help: "Balle jouée pour passer l'adversaire monté au filet." },
+  { id: "lob", label: "Lob", help: "Balle lobée au-dessus de l'adversaire monté au filet." },
+  { id: "drop", label: "Amorti", help: "Balle très courte jouée depuis le fond du court." },
+  { id: "fix", label: "Fixation puis débordement", help: "Plusieurs balles du même côté, puis balle de l'autre côté." },
+  { id: "progr", label: "Débordement progressif", help: "Trois balles de suite de plus en plus ouvertes sur le côté." },
 ];
 
 export function patterns(setup: Setup, pts: Point[]): Pattern[] {
@@ -74,6 +171,7 @@ export function patterns(setup: Setup, pts: Point[]): Pattern[] {
   pts.forEach((p, k) => {
     const b = balls(setup, p, ctx[k].deuce);
     if (!b) return;
+    const sch = schemasOf(setup, p, ctx[k].deuce);
     for (const P of ["me", "opp"] as Who[]) {
       const mine = b.filter((x) => x.hitter === P);
       const rally = mine.filter((x) => x.i >= 1);
@@ -95,6 +193,7 @@ export function patterns(setup: Setup, pts: Point[]): Pattern[] {
         net: mine.some((x) => x.i >= 1 && Math.abs(x.cy - NET_Y) < 4.5),
         deep3: rally.filter((x) => x.depth === 2).length >= 3,
         retdeep: mine.some((x) => x.i === 1 && x.depth === 2),
+        ...Object.fromEntries(["appr_direct", "appr_short", "appr_late", "passing", "lob", "drop", "fix", "progr"].map((id) => [id, sch.some((q) => q.who === P && q.id === id)])),
       };
       for (const id of Object.keys(used)) {
         if (!used[id]) continue;

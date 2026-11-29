@@ -1,7 +1,7 @@
 import { ReactNode, useMemo, useRef, useState } from "react";
 import { Page } from "../components/ui";
 import Rally3D from "../components/Rally3D";
-import { balls as ballInfo, patterns as tacPatterns, pointStory, tacticReading } from "../tactics";
+import { balls as ballInfo, patterns as tacPatterns, pointStory, tacticReading, schemasOf } from "../tactics";
 import { RANKINGS } from "../types";
 import {
   Point, Setup, Who, other, lastShotIsVolley, defaultSetup, replay, serverOf, isDeuceSide, serviceBox, serverSpot, judgeServe, judgeRally, computeStats,
@@ -19,7 +19,7 @@ function saveAll(list: Stored[]) {
 }
 
 type Tap = { x: number; y: number; v?: boolean }; // v : balle volleyée (sans rebond), le point est l'endroit de la frappe
-type Cur = { sn: 1 | 2; taps: Tap[]; z?: "T" | "C" | "W"; f1: boolean; fault: Tap | null; vol?: boolean };
+type Cur = { sn: 1 | 2; taps: Tap[]; z?: "T" | "C" | "W"; f1: boolean; fault: Tap | null; vol?: boolean; pend?: { t: Tap; kind: "serve" | "rally"; shooter?: Who } };
 type Snap = { points: Point[]; cur: Cur; angry: number; last: number | null };
 const freshCur = (): Cur => ({ sn: 1, taps: [], f1: false, fault: null });
 
@@ -168,7 +168,7 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
   const setup = m.setup;
   const court = courtOf(setup);
   const cb = courtBox(court);
-  const { st } = useMemo(() => replay(setup, points), [setup, points]);
+  const { st, ctx } = useMemo(() => replay(setup, points), [setup, points]);
   const server = serverOf(st);
   const deuce = isDeuceSide(st);
   const nm = setup.me.trim() || "Mon enfant";
@@ -213,19 +213,36 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
     const t = { x: p.x, y: p.y };
     if (cur.taps.length === 0) {
       const j = judgeServe(server, deuce, t.x, t.y, court);
-      if (j.ok) { snap(); setLast(null); setCur({ ...cur, taps: [t], z: j.z, f1: cur.sn === 1, fault: null }); }
-      else serveFault(t);
+      if (j.ok) { snap(); setLast(null); setCur({ ...cur, taps: [t], z: j.z, f1: cur.sn === 1, fault: null, pend: undefined }); }
+      else setCur({ ...cur, pend: { t, kind: "serve" } }); // faute possible : on demande confirmation, rien ne compte avant
       return;
     }
     const j = judgeRally(server, cur.taps.length, t.x, t.y, court, !!cur.vol);
     if (cur.vol) {
       // volée : on note où elle est frappée ; hors du côté de l'autre joueur, on ne fait rien
-      if (j.kind === "in") { snap(); setCur({ ...cur, vol: false, taps: [...cur.taps, { ...t, v: true }] }); }
+      if (j.kind === "in") { snap(); setCur({ ...cur, vol: false, pend: undefined, taps: [...cur.taps, { ...t, v: true }] }); }
       return;
     }
-    if (j.kind === "in") { snap(); setCur({ ...cur, taps: [...cur.taps, t] }); }
-    else if (j.kind === "same") { setCur({ ...cur, taps: [...cur.taps.slice(0, -1), { ...t, v: cur.taps[cur.taps.length - 1]?.v }] }); }
-    else fault(j.shooter, t);
+    if (j.kind === "in") { snap(); setCur({ ...cur, pend: undefined, taps: [...cur.taps, t] }); }
+    else if (j.kind === "same") { setCur({ ...cur, pend: undefined, taps: [...cur.taps.slice(0, -1), { ...t, v: cur.taps[cur.taps.length - 1]?.v }] }); }
+    else setCur({ ...cur, pend: { t, kind: "rally", shooter: j.shooter } }); // balle dehors : confirmation demandée
+  };
+  const confirmFault = () => {
+    const pd = cur.pend;
+    if (!pd) return;
+    if (pd.kind === "serve") serveFault(pd.t);
+    else fault(pd.shooter ?? shooterNext, pd.t);
+  };
+  // « Point terminé » : le coach dit lui-même qui gagne le point ; la raison (coup gagnant, faute…) se précise juste après
+  const endPoint = (w: Who) => {
+    const n = cur.taps.length;
+    if (n === 0) {
+      if (w === server) finish({ w, s: server, f1: cur.sn === 1, k: "ace", by: w, len: 0 });
+      else finish({ w, s: server, f1: false, k: "df", by: server, len: 0 });
+      return;
+    }
+    const lastHit: Who = (n - 1) % 2 === 0 ? server : other(server);
+    finish({ w, s: server, f1: cur.f1, k: w === lastHit && n === 1 ? "ace" : "win", by: w, len: n, z: cur.z });
   };
   const net = () => {
     if (cur.taps.length === 0) serveFault(null);
@@ -270,7 +287,8 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
     p.k === "ace" ? "Ace" : p.k === "df" ? "Double faute" : p.k === "win" ? "Coup gagnant" : p.k === "ue" ? `Faute directe de ${name(p.by)}` : `Faute provoquée de ${name(p.by)}`;
 
   return (
-    <div className="mx-auto flex max-w-md flex-col gap-2 px-2 py-2" style={{ minHeight: "calc(100dvh - 8rem)" }}>
+    <div className="mx-auto flex max-w-2xl flex-col gap-2 px-0.5 py-2" style={{ minHeight: "calc(100dvh - 8rem)" }}>
+      <div className="sticky top-0 z-20 flex flex-col gap-1 bg-chalk pb-1">
       {/* Tableau de score */}
       <div className="rounded-lg bg-ink px-3 py-2 text-white">
         <div className="grid grid-cols-[1fr_auto_auto] items-center gap-x-3 text-sm">
@@ -290,6 +308,7 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
       </div>
 
       <p className="min-h-10 text-center text-sm font-medium" aria-live="polite">{helper}</p>
+      </div>
 
       {/* Terrain */}
       <div className="relative flex-1">
@@ -297,7 +316,7 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
           ref={svg}
           viewBox={`${VB.x} ${VB.y} ${VB.w} ${VB.h}`}
           className="mx-auto block w-full select-none rounded-lg bg-[#c8643c]"
-          style={{ touchAction: "none", maxHeight: "calc(100dvh - 25rem)", minHeight: 300 }}
+          style={{ touchAction: "none", minHeight: 420 }}
           onPointerDown={onTap}
           role="img"
           aria-label="Terrain de tennis : touche l'endroit où la balle rebondit"
@@ -315,6 +334,12 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
           {next === 0 && <circle cx={spot.x} cy={spot.y} r={0.55} fill="#fff" stroke="#222" strokeWidth={0.1} />}
           <text x={VB.x + 0.3} y={cb.y0 - 1.8} fontSize={0.9} fill="#fff" fillOpacity={0.8}>Adversaire</text>
           <text x={VB.x + 0.3} y={cb.y1 + 2.2} fontSize={0.9} fill="#fff" fillOpacity={0.8}>{nm}</text>
+          {cur.pend && (
+            <g>
+              <circle cx={cur.pend.t.x} cy={cur.pend.t.y} r={0.9} fill="#b91c1c" fillOpacity={0.35} stroke="#b91c1c" strokeWidth={0.15} strokeDasharray="0.3 0.2" />
+              <text x={cur.pend.t.x} y={cur.pend.t.y + 0.5} fontSize={1.5} textAnchor="middle" fill="#fff" stroke="#b91c1c" strokeWidth={0.1}>✕</text>
+            </g>
+          )}
           {cur.fault && <text x={cur.fault.x} y={cur.fault.y + 0.4} fontSize={1.6} textAnchor="middle" fill="#fff" stroke="#b91c1c" strokeWidth={0.1}>✕</text>}
           {cur.taps.map((t, i) => {
             const shooter = i % 2 === 0 ? server : other(server);
@@ -353,6 +378,23 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
             )}
             {answered !== last && lp.k !== "ace" && lp.k !== "df" && <p className="mt-1 text-xs text-muted">Choix proposé : {lp.k === "win" ? "coup gagnant" : lp.k === "fe" ? "faute provoquée" : "faute directe"}. Touche un bouton pour confirmer, ou continue le match.</p>}
           </div>
+          {(lp.k === "ue" || lp.k === "fe") && (
+            <div className="mt-2 rounded-lg border-2 border-line p-2">
+              <div className="mb-1.5 font-semibold">La faute de {name(lp.by)} : en coup droit ou en revers ?</div>
+              <div className="grid grid-cols-2 gap-2">
+                {([["cd", "Coup droit"], ["rv", "Revers"]] as const).map(([id, l]) => (
+                  <button key={id} aria-pressed={lp.shot === id} className={"min-h-12 rounded-lg border-2 text-sm font-semibold " + (lp.shot === id ? "border-ink bg-ink text-white" : "border-line bg-white")} onClick={() => edit((p) => ({ ...p, shot: p.shot === id ? undefined : id }))}>{l}</button>
+                ))}
+              </div>
+              <p className="mt-1 text-xs text-muted">Pour un autre coup (volée, smash, lob…), utilise la ligne « Coup » dessous.</p>
+            </div>
+          )}
+          {last !== null && lp.t && lp.t.length > 1 && ctx[last] && (
+            <div className="mt-2 rounded-lg border-2 border-line p-2">
+              <div className="mb-1 text-sm font-semibold">🧠 Schéma tactique employé</div>
+              <SchemaList list={schemasOf(setup, lp, ctx[last].deuce)} nm={nm} />
+            </div>
+          )}
           {lp.k !== "ace" && lp.k !== "df" && (
             <div className="mt-1 flex flex-wrap gap-1">
               <span className="text-xs text-muted">Coup :</span>
@@ -374,15 +416,48 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
       )}
 
       {/* Boutons */}
-      {next >= 1 && (
-        <button
-          aria-pressed={!!cur.vol}
-          className={"min-h-12 rounded-lg border-2 text-sm font-medium " + (cur.vol ? "border-[#d9822b] bg-[#d9822b] text-white" : "border-line bg-white")}
-          onClick={() => setCur({ ...cur, vol: !cur.vol })}
-        >
-          {cur.vol ? `Volée de ${name(volleyer)} : touche où il la frappe (re-touche ce bouton pour annuler)` : `Volée : ${name(volleyer)} reprend la balle avant le rebond`}
-        </button>
+      {cur.pend && (
+        <div className="rounded-lg border-2 border-red-600 bg-red-50 p-2" role="alert">
+          <div className="mb-1.5 text-sm font-semibold">
+            {cur.pend.kind === "serve" ? "Balle en dehors de la boîte de service : c'est une faute de service ?" : "Balle en dehors du court : c'est une faute ?"}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button className="min-h-12 rounded-lg border-2 border-red-700 bg-red-700 text-sm font-medium text-white" onClick={confirmFault}>Oui, c'est une faute</button>
+            <button className="min-h-12 rounded-lg border-2 border-line bg-white text-sm font-medium" onClick={() => setCur({ ...cur, pend: undefined })}>Non, annuler ce toucher</button>
+          </div>
+        </div>
       )}
+      {next >= 1 && (
+        <div className="rounded-lg border-2 border-line bg-white p-2">
+          <div className="mb-1.5 text-sm font-semibold">Volée (balle reprise avant le rebond)</div>
+          <div className="grid grid-cols-2 gap-2">
+            {(["me", "opp"] as Who[]).map((w) => {
+              const ok = w === volleyer;
+              const on = ok && !!cur.vol;
+              return (
+                <button
+                  key={w}
+                  aria-pressed={on}
+                  disabled={!ok}
+                  className={"min-h-12 rounded-lg border-2 px-1 text-sm font-medium disabled:opacity-40 " + (on ? "text-white" : "bg-white")}
+                  style={{ borderColor: COL[w], background: on ? COL[w] : undefined }}
+                  onClick={() => setCur({ ...cur, vol: !cur.vol })}
+                >
+                  {on ? `Volée de ${name(w)} : touche où il la frappe (re-touche pour annuler)` : `Volée de ${name(w)}`}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1.5 text-xs text-muted">Seul le joueur qui frappe la balle suivante peut volleyer ; l'autre bouton est grisé. Si tu as oublié une balle, touche-la d'abord.</p>
+        </div>
+      )}
+      <div className="rounded-lg border-2 border-ink bg-white p-2">
+        <div className="mb-1.5 text-sm font-semibold">🏁 Le point est terminé ? Touche le gagnant :</div>
+        <div className="grid grid-cols-2 gap-2">
+          <button className="min-h-12 rounded-lg border-2 text-sm font-semibold text-white" style={{ background: COL.me, borderColor: COL.me }} onClick={() => endPoint("me")}>Point pour {name("me")}</button>
+          <button className="min-h-12 rounded-lg border-2 text-sm font-semibold text-white" style={{ background: COL.opp, borderColor: COL.opp }} onClick={() => endPoint("opp")}>Point pour {name("opp")}</button>
+        </div>
+      </div>
       <div className="grid grid-cols-3 gap-2">
         <button className="min-h-12 rounded-lg border-2 border-line bg-white text-sm font-medium" onClick={net}>Filet</button>
         <button className="min-h-12 rounded-lg border-2 border-ink bg-ink text-sm font-medium text-white disabled:opacity-40" disabled={next === 0 || lastVolley} onClick={noReturn}>
@@ -468,6 +543,7 @@ function Replay({ m, nm, startAt = 0, onEdit }: { m: Stored; nm: string; startAt
           <div className="mt-2 rounded-lg border border-line bg-white p-3 text-sm">
             <div className="font-semibold">Schéma tactique de ce point</div>
             <p className="mt-1">{pointStory(b, p, nm)}</p>
+            <SchemaList list={schemasOf(m.setup, p, c.deuce)} nm={nm} />
             <ol className="mt-2 grid gap-1 text-xs text-muted">
               {b.map((x) => <li key={x.i}><b className="text-ink">{x.i + 1}.</b> {x.hitter === "me" ? nm : "Adversaire"} : {x.label}</li>)}
             </ol>
@@ -538,6 +614,20 @@ function ZonesBlock({ s, nm }: { s: Stats; nm: string }) {
       </div>
       <p className="mt-3 text-sm text-muted">Fautes de {who === "me" ? nm : "l'adversaire"} : {e.net} au filet · {e.long} trop longues · {e.wide} sur le côté.</p>
     </>
+  );
+}
+
+function SchemaList({ list, nm }: { list: ReturnType<typeof schemasOf>; nm: string }) {
+  if (!list.length) return <p className="mt-2 text-xs text-muted">Aucun schéma tactique particulier repéré dans ce point.</p>;
+  return (
+    <ul className="mt-2 grid gap-1.5">
+      {list.map((s) => (
+        <li key={s.who + s.id} className="rounded-lg border-l-4 bg-chalk px-3 py-2 text-sm" style={{ borderColor: s.who === "me" ? COL.me : COL.opp }}>
+          <b>{s.label}</b> <span className="text-muted">· {s.who === "me" ? nm : "Adversaire"}</span>
+          <div className="text-xs text-muted">{s.text}</div>
+        </li>
+      ))}
+    </ul>
   );
 }
 

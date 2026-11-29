@@ -1,5 +1,5 @@
-import { build, flightTime } from "../../web/src/rally3d";
-import { balls, patterns } from "../../web/src/tactics";
+import { build, flightTime, HIT_DIST } from "../../web/src/rally3d";
+import { balls, patterns, schemasOf } from "../../web/src/tactics";
 import { describe, it, expect } from "vitest";
 import { defaultSetup, replay, step, initial, serverOf, judgeServe, judgeRally, COURTS, zoneOf, setEnding, endsWithWinner, computeStats, pointsText, serviceBox, lastShotIsVolley, type Point, type Setup, type Who } from "../../web/src/matchStats";
 
@@ -128,6 +128,42 @@ describe("statistiques de match en direct", () => {
     expect(st.longest).toBe(9);
     expect(st.momentum).toEqual([1, 0, 1, 0]);
     expect(replay(s, pts).st.gm + replay(s, pts).st.go).toBeGreaterThanOrEqual(0);
+  });
+  it("schémas : montée sur balle courte, passing-shot, amorti, fixation, débordement progressif", () => {
+    const setup = defaultSetup();
+    const ids = (pt: Point) => schemasOf(setup, pt, true).map((x) => x.who + ":" + x.id);
+    // « moi » est en bas (y grand), l'adversaire en haut ; les balles de l'un retombent chez l'autre
+    // l'adversaire sert, je retourne, il joue court, j'attaque, il répond court, je suis au filet
+    const montee: Point = P("me", "opp", { by: "me", t: [[3, 15], [6, 3], [5, 13], [4, 3], [5, 12.5], [3, 2]] });
+    expect(ids(montee)).toContain("me:appr_short");
+    // service-volée : le serveur monte directement (il volleye le retour près du filet)
+    const sv: Point = P("opp", "opp", { by: "opp", t: [[3, 15], [6, 9], [7, 17]], v: [1] });
+    expect(ids(sv)).toContain("opp:appr_direct");
+    // amorti joué depuis le fond : je suis au fond, la balle retombe tout près du filet
+    const am: Point = P("me", "opp", { by: "me", t: [[3, 15], [6, 2], [4, 20], [5, 10.5]] });
+    expect(ids(am)).toContain("me:drop");
+    // lob déclaré par le coach
+    expect(ids({ ...am, shot: "lo" })).toContain("me:lob");
+    // passing-shot : l'adversaire monte au filet (volée), je le passe long de ligne
+    const pas: Point = P("me", "opp", { by: "me", t: [[3, 15], [6, 9], [8, 18], [1.5, 2]], v: [1] });
+    expect(ids(pas).some((x) => x.endsWith("passing"))).toBe(true);
+    // fixation (deux balles à droite) puis débordement à gauche
+    const fix: Point = P("me", "opp", { by: "me", t: [[3, 15], [8.5, 3], [8.5, 19], [8.8, 3], [8.7, 19], [2, 3], [3, 19], [1.5, 3]] });
+    expect(ids(fix)).toContain("me:fix");
+    // débordement progressif : trois balles de plus en plus ouvertes du même côté
+    const prog: Point = P("me", "opp", { by: "me", t: [[3, 15], [7.5, 3], [6.2, 19], [8.8, 3], [8.4, 19], [10, 3], [9.8, 19]] });
+    expect(ids(prog)).toContain("me:progr");
+  });
+  it("3D : le joueur frappe toujours à la même distance du rebond", () => {
+    const setup = defaultSetup();
+    const pt: Point = P("opp", "me", { len: 4, k: "win", by: "opp", t: [[3, 8], [5.5, 20], [8, 6], [3, 19]] });
+    const r = build(setup, pt, true)!;
+    // contact k+1 = frappe de la balle qui a rebondi en k
+    for (let k = 0; k < 3; k++) {
+      const b = r.bounces[k];
+      const c = r.contacts[k + 1];
+      expect(Math.hypot(c.x - b.x, c.y - b.y)).toBeCloseTo(HIT_DIST, 1);
+    }
   });
   it("3D : la balle passe au-dessus du filet, rebondit où on a touché, ne passe jamais sous le sol", () => {
     const setup = defaultSetup();
