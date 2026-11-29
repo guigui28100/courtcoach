@@ -14,6 +14,7 @@ export type Setup = {
   finalMtb: boolean; // super jeu décisif à 10 dans le set décisif
   first: Who; // qui sert en premier
   date: string;
+  court?: CourtId; // taille du terrain (selon le niveau)
 };
 
 export type Kind = "ace" | "df" | "win" | "fe" | "ue";
@@ -42,6 +43,15 @@ export const SHOTS: { id: string; label: string }[] = [
 export const shotLabel = (id?: string) => SHOTS.find((s) => s.id === id)?.label ?? "Non précisé";
 
 /* ───────── Géométrie du court (en mètres) ───────── */
+export type CourtId = "orange" | "vert" | "normal";
+export type Court = { id: CourtId; label: string; len: number; wid: number; serv: number };
+// Repères indicatifs (longueur, largeur, distance filet - ligne de service)
+export const COURTS: Record<CourtId, Court> = {
+  orange: { id: "orange", label: "Orange · 18 m", len: 18, wid: 6.5, serv: 4.5 },
+  vert: { id: "vert", label: "Vert · 21 m", len: 21, wid: 8.23, serv: 5.5 },
+  normal: { id: "normal", label: "Terrain normal · 23,77 m", len: 23.77, wid: 8.23, serv: 6.4 },
+};
+export const courtOf = (s: { court?: CourtId }): Court => COURTS[s.court ?? "normal"];
 export const NET_Y = 11.885;
 export const X1 = 1.37;
 export const X2 = 9.6;
@@ -50,45 +60,49 @@ export const Y0 = 0;
 export const Y1 = 23.77;
 export const SERVICE_LEN = 6.4;
 export const sideOfY = (y: number): "B" | "T" => (y > NET_Y ? "B" : "T"); // B = en bas (mon enfant)
-export const inSingles = (x: number, y: number) => x >= X1 && x <= X2 && y >= Y0 && y <= Y1;
+export const courtBox = (c: Court = COURTS.normal) => ({ x1: XC - c.wid / 2, x2: XC + c.wid / 2, y0: NET_Y - c.len / 2, y1: NET_Y + c.len / 2 });
+export const inSingles = (x: number, y: number, c: Court = COURTS.normal) => { const b = courtBox(c); return x >= b.x1 && x <= b.x2 && y >= b.y0 && y <= b.y1; };
 export const sideOf = (w: Who): "B" | "T" => (w === "me" ? "B" : "T");
 
 /** Boîte de service visée (rectangle) selon le serveur et le côté (pair = à droite du serveur). */
-export function serviceBox(server: Who, deuce: boolean) {
+export function serviceBox(server: Who, deuce: boolean, c: Court = COURTS.normal) {
+  const B = courtBox(c);
+  const SL = c.serv;
   const targetTop = server === "me";
   const left = server === "me" ? deuce : !deuce; // la boîte visée est à gauche de l'écran ?
   return {
-    x1: left ? X1 : XC,
-    x2: left ? XC : X2,
-    y1: targetTop ? NET_Y - SERVICE_LEN : NET_Y,
-    y2: targetTop ? NET_Y : NET_Y + SERVICE_LEN,
+    x1: left ? B.x1 : XC,
+    x2: left ? XC : B.x2,
+    y1: targetTop ? NET_Y - SL : NET_Y,
+    y2: targetTop ? NET_Y : NET_Y + SL,
   };
 }
 /** Position du serveur (pour dessiner le point de départ). */
-export function serverSpot(server: Who, deuce: boolean) {
+export function serverSpot(server: Who, deuce: boolean, c: Court = COURTS.normal) {
+  const B = courtBox(c);
   const right = server === "me" ? deuce : !deuce; // à droite de l'écran
-  return { x: right ? 7.2 : 3.8, y: server === "me" ? Y1 + 0.6 : Y0 - 0.6 };
+  return { x: right ? XC + 1.7 : XC - 1.7, y: server === "me" ? B.y1 + 0.6 : B.y0 - 0.6 };
 }
-export function serveZone(server: Who, x: number): "T" | "C" | "W" {
+export function serveZone(server: Who, x: number, c: Court = COURTS.normal): "T" | "C" | "W" {
   const d = Math.abs(x - XC);
-  const third = (X2 - XC) / 3;
+  const third = c.wid / 2 / 3;
   return d < third ? "T" : d < 2 * third ? "C" : "W";
 }
 export const ZONE_LABEL = { T: "Sur la T", C: "Au corps", W: "À l'extérieur" } as const;
 
 /** Interprète un toucher de service. */
-export function judgeServe(server: Who, deuce: boolean, x: number, y: number) {
-  const b = serviceBox(server, deuce);
+export function judgeServe(server: Who, deuce: boolean, x: number, y: number, c: Court = COURTS.normal) {
+  const b = serviceBox(server, deuce, c);
   const ok = x >= b.x1 && x <= b.x2 && y >= b.y1 && y <= b.y2;
-  return ok ? { ok: true as const, z: serveZone(server, x) } : { ok: false as const };
+  return ok ? { ok: true as const, z: serveZone(server, x, c) } : { ok: false as const };
 }
 
 /** Interprète un toucher d'échange. index = numéro de la balle dans l'échange (le service = 0). */
-export function judgeRally(server: Who, index: number, x: number, y: number) {
+export function judgeRally(server: Who, index: number, x: number, y: number, c: Court = COURTS.normal) {
   const shooter = index % 2 === 0 ? server : other(server);
   const wanted = other(shooter); // la balle doit retomber chez l'autre
   const into = sideOf(wanted);
-  if (!inSingles(x, y)) return { kind: "out" as const, shooter };
+  if (!inSingles(x, y, c)) return { kind: "out" as const, shooter };
   if (sideOfY(y) === into) return { kind: "in" as const, shooter };
   return { kind: "same" as const, shooter }; // même côté que la balle précédente : correction du repère
 }
@@ -423,5 +437,5 @@ export function readOut(setup: Setup, s: Stats): string[] {
 
 /* ───────── Pour les tests et l'interface ───────── */
 export const defaultSetup = (): Setup => ({
-  me: "", myRank: "", oppRank: "", bestOf: 3, setGames: 6, noAd: false, finalMtb: true, first: "me", date: new Date().toISOString().slice(0, 10),
+  me: "", myRank: "", oppRank: "", bestOf: 3, setGames: 6, noAd: false, finalMtb: true, first: "me", court: "normal", date: new Date().toISOString().slice(0, 10),
 });

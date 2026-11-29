@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { defaultSetup, replay, step, initial, serverOf, judgeServe, judgeRally, computeStats, pointsText, serviceBox, type Point, type Setup, type Who } from "../../web/src/matchStats";
+import { defaultSetup, replay, step, initial, serverOf, judgeServe, judgeRally, COURTS, computeStats, pointsText, serviceBox, type Point, type Setup, type Who } from "../../web/src/matchStats";
 
 const P = (w: Who, s: Who, extra: Partial<Point> = {}): Point => ({ w, s, f1: true, k: "win", by: w, len: 4, ...extra });
 const play = (setup: Setup, seq: Who[]) => { let st = initial(setup); for (const w of seq) st = step(setup, st, w); return st; };
@@ -79,6 +79,13 @@ describe("statistiques de match en direct", () => {
     expect(judgeRally("me", 1, 5, 25)).toMatchObject({ kind: "out", shooter: "opp" });
     expect(judgeRally("me", 2, 5, 25)).toMatchObject({ kind: "out", shooter: "me" });
     expect(judgeRally("me", 2, 5, 5)).toMatchObject({ kind: "in", shooter: "me" });
+  });
+  it("terrain orange (18 m) : lignes plus proches", () => {
+    const o = COURTS.orange;
+    expect(judgeServe("me", true, 3.5, 8, o).ok).toBe(true);   // dans la boîte orange (4,5 m)
+    expect(judgeServe("me", true, 3.5, 6, o).ok).toBe(false);  // au-delà de la ligne de service orange
+    expect(judgeRally("me", 1, 5, 21.5, o).kind).toBe("out");  // dehors sur 18 m, dedans sur 23,77 m
+    expect(judgeRally("me", 1, 5, 21.5).kind).toBe("in");
   });
   it("statistiques : service, retour, fautes, points importants", () => {
     const s = defaultSetup();

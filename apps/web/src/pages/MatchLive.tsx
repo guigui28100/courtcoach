@@ -3,7 +3,7 @@ import { Page } from "../components/ui";
 import { RANKINGS } from "../types";
 import {
   Point, Setup, Who, other, defaultSetup, replay, serverOf, isDeuceSide, serviceBox, serverSpot, judgeServe, judgeRally, computeStats,
-  pointsText, setsText, readOut, pctText, SHOTS, shotLabel, ZONE_LABEL, X1, X2, XC, Y0, Y1, NET_Y, SERVICE_LEN, type Stats, type PS,
+  pointsText, setsText, readOut, pctText, COURTS, courtOf, courtBox, type CourtId, SHOTS, shotLabel, ZONE_LABEL, X1, X2, XC, Y0, Y1, NET_Y, SERVICE_LEN, type Stats, type PS,
 } from "../matchStats";
 
 /* ───────── Mémoire du navigateur (rien n'est envoyé sur Internet) ───────── */
@@ -122,6 +122,12 @@ function Setup0({ onStart, onBack }: { onStart: (s: Setup) => void; onBack: () =
           <div className="mb-1 text-sm">Jeux par set</div>
           <div className="flex gap-2"><Choice on={s.setGames === 6} onClick={() => set("setGames", 6)}>6 jeux</Choice><Choice on={s.setGames === 4} onClick={() => set("setGames", 4)}>4 jeux (set court)</Choice></div>
         </div>
+        <div>
+          <div className="mb-1 text-sm">Taille du terrain (selon le niveau)</div>
+          <div className="flex gap-2">
+            {(Object.values(COURTS)).map((c) => <Choice key={c.id} on={(s.court ?? "normal") === c.id} onClick={() => set("court", c.id as CourtId)}>{c.label}</Choice>)}
+          </div>
+        </div>
         <div className="flex gap-2">
           <Choice on={!s.noAd} onClick={() => set("noAd", false)}>Avec avantage</Choice>
           <Choice on={s.noAd} onClick={() => set("noAd", true)}>Sans avantage (point décisif)</Choice>
@@ -155,6 +161,8 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
   const [menu, setMenu] = useState(false);
   const svg = useRef<SVGSVGElement>(null);
   const setup = m.setup;
+  const court = courtOf(setup);
+  const cb = courtBox(court);
   const { st } = useMemo(() => replay(setup, points), [setup, points]);
   const server = serverOf(st);
   const deuce = isDeuceSide(st);
@@ -194,12 +202,12 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
     const p = pt.matrixTransform(ctm.inverse());
     const t = { x: p.x, y: p.y };
     if (cur.taps.length === 0) {
-      const j = judgeServe(server, deuce, t.x, t.y);
+      const j = judgeServe(server, deuce, t.x, t.y, court);
       if (j.ok) { snap(); setLast(null); setCur({ ...cur, taps: [t], z: j.z, f1: cur.sn === 1, fault: null }); }
       else serveFault(t);
       return;
     }
-    const j = judgeRally(server, cur.taps.length, t.x, t.y);
+    const j = judgeRally(server, cur.taps.length, t.x, t.y, court);
     if (j.kind === "in") { snap(); setCur({ ...cur, taps: [...cur.taps, t] }); }
     else if (j.kind === "same") { setCur({ ...cur, taps: [...cur.taps.slice(0, -1), t] }); }
     else fault(j.shooter, t);
@@ -233,8 +241,8 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
   const helper = next === 0
     ? `Service de ${name(server)} (${cur.sn === 1 ? "1re balle" : "2e balle"}) : touche l'endroit où la balle retombe`
     : `Balle ${next + 1} : coup de ${name(shooterNext)}. Touche où elle rebondit, hors du court si elle est faute.`;
-  const box = next === 0 ? serviceBox(server, deuce) : null;
-  const spot = serverSpot(server, deuce);
+  const box = next === 0 ? serviceBox(server, deuce, court) : null;
+  const spot = serverSpot(server, deuce, court);
   const lastShooterName = next > 0 ? name((next - 1) % 2 === 0 ? server : other(server)) : "";
 
   const why = (p: Point) =>
@@ -274,18 +282,18 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
           aria-label="Terrain de tennis : touche l'endroit où la balle rebondit"
         >
           <rect x={VB.x} y={VB.y} width={VB.w} height={VB.h} fill="#b5532f" />
-          <rect x={X1 - 1.2} y={Y0 - 3} width={X2 - X1 + 2.4} height={Y1 - Y0 + 6} fill="#c8643c" />
+          <rect x={cb.x1 - 1.2} y={cb.y0 - 3} width={cb.x2 - cb.x1 + 2.4} height={cb.y1 - cb.y0 + 6} fill="#c8643c" />
           <g stroke="#fff" strokeWidth={0.12} fill="none">
-            <rect x={X1} y={Y0} width={X2 - X1} height={Y1 - Y0} />
-            <line x1={X1} y1={NET_Y - SERVICE_LEN} x2={X2} y2={NET_Y - SERVICE_LEN} />
-            <line x1={X1} y1={NET_Y + SERVICE_LEN} x2={X2} y2={NET_Y + SERVICE_LEN} />
-            <line x1={XC} y1={NET_Y - SERVICE_LEN} x2={XC} y2={NET_Y + SERVICE_LEN} />
+            <rect x={cb.x1} y={cb.y0} width={cb.x2 - cb.x1} height={cb.y1 - cb.y0} />
+            <line x1={cb.x1} y1={NET_Y - court.serv} x2={cb.x2} y2={NET_Y - court.serv} />
+            <line x1={cb.x1} y1={NET_Y + court.serv} x2={cb.x2} y2={NET_Y + court.serv} />
+            <line x1={XC} y1={NET_Y - court.serv} x2={XC} y2={NET_Y + court.serv} />
           </g>
-          <line x1={X1 - 1} y1={NET_Y} x2={X2 + 1} y2={NET_Y} stroke="#222" strokeWidth={0.35} />
+          <line x1={cb.x1 - 1} y1={NET_Y} x2={cb.x2 + 1} y2={NET_Y} stroke="#222" strokeWidth={0.35} />
           {box && <rect x={box.x1} y={box.y1} width={box.x2 - box.x1} height={box.y2 - box.y1} fill="#ffe36b" fillOpacity={0.4} stroke="#ffe36b" strokeWidth={0.18} />}
           {next === 0 && <circle cx={spot.x} cy={spot.y} r={0.55} fill="#fff" stroke="#222" strokeWidth={0.1} />}
-          <text x={VB.x + 0.3} y={Y0 - 1.8} fontSize={0.9} fill="#fff" fillOpacity={0.8}>Adversaire</text>
-          <text x={VB.x + 0.3} y={Y1 + 2.2} fontSize={0.9} fill="#fff" fillOpacity={0.8}>{nm}</text>
+          <text x={VB.x + 0.3} y={cb.y0 - 1.8} fontSize={0.9} fill="#fff" fillOpacity={0.8}>Adversaire</text>
+          <text x={VB.x + 0.3} y={cb.y1 + 2.2} fontSize={0.9} fill="#fff" fillOpacity={0.8}>{nm}</text>
           {cur.fault && <text x={cur.fault.x} y={cur.fault.y + 0.4} fontSize={1.6} textAnchor="middle" fill="#fff" stroke="#b91c1c" strokeWidth={0.1}>✕</text>}
           {cur.taps.map((t, i) => {
             const shooter = i % 2 === 0 ? server : other(server);
@@ -365,7 +373,7 @@ function Bilan({ m, onBack }: { m: Stored; onBack: () => void }) {
       <button className="min-h-10 text-sm text-muted" onClick={onBack}>← Retour</button>
       <h1 className="font-serif text-2xl">Bilan du match</h1>
       <div className="mt-3 rounded-lg bg-ink p-4 text-white">
-        <div className="text-sm text-white/70">{new Date(m.setup.date).toLocaleDateString("fr-FR")} · contre un joueur classé {m.setup.oppRank || "?"}</div>
+        <div className="text-sm text-white/70">{new Date(m.setup.date).toLocaleDateString("fr-FR")} · terrain {courtOf(m.setup).label} · contre un joueur classé {m.setup.oppRank || "?"}</div>
         <div className="mt-1 text-2xl font-semibold">{setsText(st) || "—"}</div>
         <div className="text-sm text-white/80">{st.done ? (st.winner === "me" ? `Victoire de ${nm}` : "Défaite") : "Match non terminé"} · {s.total} points · {s.games.me}-{s.games.opp} en jeux</div>
       </div>
