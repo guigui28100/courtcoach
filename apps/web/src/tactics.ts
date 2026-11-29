@@ -128,6 +128,7 @@ export function schemasOf(setup: Setup, p: Point, deuce: boolean, pre?: BallInfo
   // 6. Ce que le coach a précisé pour la dernière balle (passing, lob, amorti).
   if (p.shot && p.by) {
     const lastBy = p.by;
+    if (p.shot === "sm") add(lastBy, "smash", p.k === "win" || p.k === "ace" ? "Smash gagnant" : "Smash", "Balle haute (souvent un lob) reprise au-dessus de la tête et frappée en force.");
     if (p.shot === "lo") add(lastBy, "lob", "Lob", "Balle lobée au-dessus de l'adversaire monté au filet.");
     if (p.shot === "am") add(lastBy, "drop", "Amorti", "Balle très courte pour surprendre l'adversaire.");
     if (p.shot === "pa") add(lastBy, "passing", "Passing-shot", "Balle jouée pour passer l'adversaire monté au filet.");
@@ -158,6 +159,7 @@ const DEFS: { id: string; label: string; help: string }[] = [
   { id: "appr_short", label: "Montée sur balle courte", help: "Approche classique : balle courte de l'adversaire, attaque puis montée." },
   { id: "appr_late", label: "Montée à contre-temps", help: "Le joueur monte alors que l'échange se jouait au fond du court." },
   { id: "passing", label: "Passing-shot", help: "Balle jouée pour passer l'adversaire monté au filet." },
+  { id: "smash", label: "Smash", help: "Balle haute reprise au-dessus de la tête et frappée en force." },
   { id: "lob", label: "Lob", help: "Balle lobée au-dessus de l'adversaire monté au filet." },
   { id: "drop", label: "Amorti", help: "Balle très courte jouée depuis le fond du court." },
   { id: "fix", label: "Fixation puis débordement", help: "Plusieurs balles du même côté, puis balle de l'autre côté." },
@@ -193,7 +195,7 @@ export function patterns(setup: Setup, pts: Point[]): Pattern[] {
         net: mine.some((x) => x.i >= 1 && Math.abs(x.cy - NET_Y) < 4.5),
         deep3: rally.filter((x) => x.depth === 2).length >= 3,
         retdeep: mine.some((x) => x.i === 1 && x.depth === 2),
-        ...Object.fromEntries(["appr_direct", "appr_short", "appr_late", "passing", "lob", "drop", "fix", "progr"].map((id) => [id, sch.some((q) => q.who === P && q.id === id)])),
+        ...Object.fromEntries(["appr_direct", "appr_short", "appr_late", "passing", "smash", "lob", "drop", "fix", "progr"].map((id) => [id, sch.some((q) => q.who === P && q.id === id)])),
       };
       for (const id of Object.keys(used)) {
         if (!used[id]) continue;

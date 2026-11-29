@@ -7,7 +7,7 @@ export const BALL_R = 0.033;
 export const FPS = 120;
 
 export type Sample = { t: number; x: number; y: number; z: number; ball: number; who: Who };
-export type Contact = { t: number; who: Who; x: number; y: number; z: number; volley?: boolean };
+export type Contact = { t: number; who: Who; x: number; y: number; z: number; volley?: boolean; smash?: boolean };
 export type Bounce = { t: number; x: number; y: number; out: boolean };
 export type Rally = { samples: Sample[]; dur: number; contacts: Contact[]; bounces: Bounce[]; ends: "winner" | "out" | "net" };
 
@@ -39,6 +39,8 @@ export function flightTime(a: V, b: V, speed: number, clearance = 1.12) {
 
 /** Distance (en mètres) entre le rebond et l'endroit où le joueur frappe : la même à chaque coup. */
 export const HIT_DIST = 2.2;
+/** Temps laissé après la dernière balle pour que les joueurs se replacent. */
+const TAIL = 1;
 
 export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
   if (!p.t || !p.t.length) return null;
@@ -67,6 +69,7 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
   const spot = serverSpot(server, deuce, court);
   let C: V = { x: spot.x, y: spot.y, z: 2.6 };
   const n = B.length;
+  const isFaultEnd = p.k === "ue" || p.k === "fe";
 
   // Après un rebond, la balle repart vers le fond ; le joueur la frappe à hauteur de coup.
   const postBounce = (from: V, dirFrom: V, receiver: Who, beyond: number, zc: number, fixed?: number) => {
@@ -86,8 +89,11 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
 
   for (let i = 0; i < n; i++) {
     const hitter: Who = i % 2 === 0 ? server : other(server);
-    contacts.push({ t: cursor, who: hitter, x: C.x, y: C.y, z: C.z, volley: vol(i - 1) });
-    const speed = i === 0 ? 34 : Math.abs(C.y - NET_Y) < 5 ? 17 : 24;
+    // smash : la dernière balle du point, jouée au-dessus de la tête et frappée fort
+    const smash = p.shot === "sm" && i === n - 1 && i >= 1 && hitter === p.by && !isFaultEnd;
+    if (smash) C = { ...C, z: 2.45 };
+    contacts.push({ t: cursor, who: hitter, x: C.x, y: C.y, z: C.z, volley: vol(i - 1), smash });
+    const speed = i === 0 ? 34 : smash ? 31 : Math.abs(C.y - NET_Y) < 5 ? 17 : 24;
     const T = flightTime(C, B[i], speed);
     push(ballistic(C, B[i], T), T, i, hitter);
     if (!vol(i)) bounces.push({ t: cursor, x: B[i].x, y: B[i].y, out: false });
@@ -111,7 +117,9 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
           push(pb.f, pb.T, i, hitter);
           C = pb.to;
         }
-        contacts.push({ t: cursor, who: faulter, x: C.x, y: C.y, z: C.z, volley: vol(i) });
+        const fSmash = p.shot === "sm";
+        if (fSmash) C = { ...C, z: 2.45 };
+        contacts.push({ t: cursor, who: faulter, x: C.x, y: C.y, z: C.z, volley: vol(i), smash: fSmash });
         if (p.fk === "out" && p.f) {
           const tgt: V = { x: p.f[0], y: p.f[1], z: BALL_R };
           const T2 = flightTime(C, tgt, 24);
@@ -119,7 +127,7 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
           bounces.push({ t: cursor, x: tgt.x, y: tgt.y, out: true });
           const pb2 = postBounce(tgt, C, other(faulter), 2.5, 0.6);
           push(pb2.f, pb2.T, n, faulter);
-          return { samples, dur: cursor + dt, contacts, bounces, ends: "out" };
+          return { samples, dur: cursor + dt + TAIL, contacts, bounces, ends: "out" };
         }
         // filet : la balle touche la bande et retombe de son côté
         const sideSign = sideOf(faulter) === "B" ? 1 : -1;
@@ -129,16 +137,16 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
         const fall = (t: number): V => ({ x: N.x, y: N.y + sideSign * 0.35 * (t / 0.3), z: N.z - 0.5 * G * t * t });
         const Tf = Math.sqrt((2 * (N.z - BALL_R)) / G);
         push(fall, Tf, n, faulter);
-        return { samples, dur: cursor + dt, contacts, bounces, ends: "net" };
+        return { samples, dur: cursor + dt + TAIL, contacts, bounces, ends: "net" };
       }
-      if (vol(i)) return { samples, dur: cursor + dt, contacts, bounces, ends: "winner" }; // volée sans suite : l'échange s'arrête là
+      if (vol(i)) return { samples, dur: cursor + dt + TAIL, contacts, bounces, ends: "winner" }; // volée sans suite : l'échange s'arrête là
       // coup gagnant ou ace : la balle poursuit sa route derrière le fond
       const pb = postBounce(B[i], C, receiver, 3.5, 1.4);
       push(pb.f, pb.T, i, hitter);
-      return { samples, dur: cursor + dt, contacts, bounces, ends: "winner" };
+      return { samples, dur: cursor + dt + TAIL, contacts, bounces, ends: "winner" };
     }
   }
-  return { samples, dur: cursor + dt, contacts, bounces, ends: "winner" };
+  return { samples, dur: cursor + dt + TAIL, contacts, bounces, ends: "winner" };
 }
 
 /** Position d'un joueur à l'instant t : après sa frappe il revient vers le milieu du fond de court, puis rejoint son prochain point de frappe. */
@@ -158,11 +166,14 @@ export function playerAt(who: Who, rally: Rally, court: Court, server: Who, t: n
       const s = (t - a.t) / (b.t - a.t || 1);
       if (a.first) return lerp(a, b, ease((s - 0.35) / 0.65));
       // 1) retour vers le milieu juste après la frappe, 2) départ vers la prochaine frappe
-      if (s < 0.45) return lerp(a, mid, ease(s / 0.4));
-      return lerp(mid, b, ease((s - 0.45) / 0.55));
+      const gap = b.t - a.t;
+      const back = Math.min(0.9, 0.55 * gap); // temps pour revenir vers le milieu (jamais plus de 0,9 s)
+      const u = t - a.t;
+      if (u < back) return lerp(a, mid, ease(u / back));
+      return lerp(mid, b, ease((u - back - 0.04 * gap) / Math.max(0.05, gap - back - 0.04 * gap)));
     }
   }
   const last = keys[keys.length - 1];
   if (last.first) return { x: last.x, y: last.y };
-  return lerp(last, mid, ease((t - last.t) / 0.7));
+  return lerp(last, mid, ease((t - last.t) / 0.9));
 }

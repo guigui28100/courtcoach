@@ -372,11 +372,11 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
             )}
             {answered !== last && lp.k !== "ace" && lp.k !== "df" && <p className="mt-1 text-xs text-muted">Choix proposé : {lp.k === "win" ? "coup gagnant" : lp.k === "fe" ? "faute provoquée" : "faute directe"}.</p>}
           </div>
-          {(lp.k === "ue" || lp.k === "fe") && (
+          {lp.k !== "ace" && lp.k !== "df" && (
             <div className="mt-2 rounded-lg border-2 border-line p-2">
-              <div className="mb-1.5 font-semibold">La faute de {name(lp.by)} : en coup droit ou en revers ?</div>
-              <div className="grid grid-cols-2 gap-2">
-                {([["cd", "Coup droit"], ["rv", "Revers"]] as const).map(([id, l]) => (
+              <div className="mb-1.5 font-semibold">{lp.k === "win" ? `Le coup gagnant de ${name(lp.by)}` : `La faute de ${name(lp.by)}`} : quel coup ?</div>
+              <div className="grid grid-cols-3 gap-2">
+                {([["cd", "Coup droit"], ["rv", "Revers"], ["sm", "Smash"]] as const).map(([id, l]) => (
                   <button key={id} aria-pressed={lp.shot === id} className={"min-h-12 rounded-lg border-2 text-sm font-semibold " + (lp.shot === id ? "border-ink bg-ink text-white" : "border-line bg-white")} onClick={() => edit((p) => ({ ...p, shot: p.shot === id ? undefined : id }))}>{l}</button>
                 ))}
               </div>
