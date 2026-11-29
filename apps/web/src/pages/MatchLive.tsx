@@ -4,7 +4,7 @@ import Rally3D from "../components/Rally3D";
 import { balls as ballInfo, patterns as tacPatterns, pointStory, tacticReading } from "../tactics";
 import { RANKINGS } from "../types";
 import {
-  Point, Setup, Who, other, defaultSetup, replay, serverOf, isDeuceSide, serviceBox, serverSpot, judgeServe, judgeRally, computeStats,
+  Point, Setup, Who, other, lastShotIsVolley, defaultSetup, replay, serverOf, isDeuceSide, serviceBox, serverSpot, judgeServe, judgeRally, computeStats,
   pointsText, setsText, readOut, setEnding, endsWithWinner, DEPTH_LABEL, type ZGrid, pctText, COURTS, courtOf, courtBox, type CourtId, SHOTS, shotLabel, ZONE_LABEL, X1, X2, XC, Y0, Y1, NET_Y, SERVICE_LEN, type Stats, type PS,
 } from "../matchStats";
 
@@ -18,8 +18,8 @@ function saveAll(list: Stored[]) {
   try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 20))); } catch { /* mémoire pleine ou bloquée */ }
 }
 
-type Tap = { x: number; y: number };
-type Cur = { sn: 1 | 2; taps: Tap[]; z?: "T" | "C" | "W"; f1: boolean; fault: Tap | null };
+type Tap = { x: number; y: number; v?: boolean }; // v : balle volleyée (sans rebond), le point est l'endroit de la frappe
+type Cur = { sn: 1 | 2; taps: Tap[]; z?: "T" | "C" | "W"; f1: boolean; fault: Tap | null; vol?: boolean };
 type Snap = { points: Point[]; cur: Cur; angry: number; last: number | null };
 const freshCur = (): Cur => ({ sn: 1, taps: [], f1: false, fault: null });
 
@@ -181,7 +181,9 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
   const finish = (p0: Point) => {
     snap();
     const r1 = (n: number) => Math.round(n * 10) / 10;
-    const p: Point = cur.taps.length ? { ...p0, t: cur.taps.map((q) => [r1(q.x), r1(q.y)] as [number, number]) } : p0;
+    const v = cur.taps.map((q, i) => (q.v ? i : -1)).filter((i) => i >= 0);
+    let p: Point = cur.taps.length ? { ...p0, t: cur.taps.map((q) => [r1(q.x), r1(q.y)] as [number, number]), ...(v.length ? { v } : {}) } : p0;
+    if (!p.shot && lastShotIsVolley(p)) p = { ...p, shot: "vo" }; // le dernier coup était une volée
     lockUntil.current = Date.now() + 900;
     const np = [...points, p];
     setPoints(np);
@@ -215,18 +217,24 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
       else serveFault(t);
       return;
     }
-    const j = judgeRally(server, cur.taps.length, t.x, t.y, court);
+    const j = judgeRally(server, cur.taps.length, t.x, t.y, court, !!cur.vol);
+    if (cur.vol) {
+      // volée : on note où elle est frappée ; hors du côté de l'autre joueur, on ne fait rien
+      if (j.kind === "in") { snap(); setCur({ ...cur, vol: false, taps: [...cur.taps, { ...t, v: true }] }); }
+      return;
+    }
     if (j.kind === "in") { snap(); setCur({ ...cur, taps: [...cur.taps, t] }); }
-    else if (j.kind === "same") { setCur({ ...cur, taps: [...cur.taps.slice(0, -1), t] }); }
+    else if (j.kind === "same") { setCur({ ...cur, taps: [...cur.taps.slice(0, -1), { ...t, v: cur.taps[cur.taps.length - 1]?.v }] }); }
     else fault(j.shooter, t);
   };
   const net = () => {
     if (cur.taps.length === 0) serveFault(null);
     else fault(cur.taps.length % 2 === 0 ? server : other(server), null);
   };
+  const lastVolley = !!cur.taps[cur.taps.length - 1]?.v;
   const noReturn = () => {
     const n = cur.taps.length;
-    if (n === 0) return;
+    if (n === 0 || lastVolley) return;
     const shooter = (n - 1) % 2 === 0 ? server : other(server);
     finish({ w: shooter, s: server, f1: cur.f1, k: n === 1 ? "ace" : "win", by: shooter, len: n, z: cur.z });
   };
@@ -246,9 +254,14 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
   const showChips = lp && cur.taps.length === 0 && cur.sn === 1;
   const next = cur.taps.length;
   const shooterNext = next % 2 === 0 ? server : other(server);
+  const volleyer = other(shooterNext); // celui qui reprend la balle de volée (frappe la balle d'après)
   const helper = next === 0
     ? `Service de ${name(server)} (${cur.sn === 1 ? "1re balle" : "2e balle"}) : touche l'endroit où la balle retombe`
-    : `Balle ${next + 1} : coup de ${name(shooterNext)}. Touche où elle rebondit, hors du court si elle est faute.`;
+    : cur.vol
+      ? `${name(volleyer)} reprend la balle de volée : touche l'endroit où il la frappe (de son côté du filet).`
+      : lastVolley
+        ? `${name(shooterNext)} a volleyé. Balle ${next + 1} : touche où elle rebondit, hors du court si elle est faute.`
+        : `Balle ${next + 1} : coup de ${name(shooterNext)}. Touche où elle rebondit, hors du court si elle est faute.`;
   const box = next === 0 ? serviceBox(server, deuce, court) : null;
   const spot = serverSpot(server, deuce, court);
   const lastShooterName = next > 0 ? name((next - 1) % 2 === 0 ? server : other(server)) : "";
@@ -307,7 +320,11 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
             const shooter = i % 2 === 0 ? server : other(server);
             return (
               <g key={i}>
-                <circle cx={t.x} cy={t.y} r={0.62} fill={COL[shooter]} stroke="#fff" strokeWidth={0.12} />
+                {t.v ? (
+                  <rect x={t.x - 0.6} y={t.y - 0.6} width={1.2} height={1.2} transform={`rotate(45 ${t.x} ${t.y})`} fill={COL[shooter]} stroke="#fff" strokeWidth={0.12} strokeDasharray="0.3 0.2" />
+                ) : (
+                  <circle cx={t.x} cy={t.y} r={0.62} fill={COL[shooter]} stroke="#fff" strokeWidth={0.12} />
+                )}
                 <text x={t.x} y={t.y + 0.28} fontSize={0.8} textAnchor="middle" fill="#fff" fontWeight={700}>{i + 1}</text>
               </g>
             );
@@ -357,9 +374,18 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
       )}
 
       {/* Boutons */}
+      {next >= 1 && (
+        <button
+          aria-pressed={!!cur.vol}
+          className={"min-h-12 rounded-lg border-2 text-sm font-medium " + (cur.vol ? "border-[#d9822b] bg-[#d9822b] text-white" : "border-line bg-white")}
+          onClick={() => setCur({ ...cur, vol: !cur.vol })}
+        >
+          {cur.vol ? `Volée de ${name(volleyer)} : touche où il la frappe (re-touche ce bouton pour annuler)` : `Volée : ${name(volleyer)} reprend la balle avant le rebond`}
+        </button>
+      )}
       <div className="grid grid-cols-3 gap-2">
         <button className="min-h-12 rounded-lg border-2 border-line bg-white text-sm font-medium" onClick={net}>Filet</button>
-        <button className="min-h-12 rounded-lg border-2 border-ink bg-ink text-sm font-medium text-white disabled:opacity-40" disabled={next === 0} onClick={noReturn}>
+        <button className="min-h-12 rounded-lg border-2 border-ink bg-ink text-sm font-medium text-white disabled:opacity-40" disabled={next === 0 || lastVolley} onClick={noReturn}>
           {next === 1 ? "Ace" : next > 1 ? `Pas de retour : point à ${lastShooterName}` : "Pas de retour"}
         </button>
         <button className="min-h-12 rounded-lg border-2 border-line bg-white text-sm font-medium disabled:opacity-40" disabled={!hist.length} onClick={undo}>↩ Annuler</button>

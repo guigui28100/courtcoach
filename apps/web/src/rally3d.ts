@@ -7,7 +7,7 @@ export const BALL_R = 0.033;
 export const FPS = 120;
 
 export type Sample = { t: number; x: number; y: number; z: number; ball: number; who: Who };
-export type Contact = { t: number; who: Who; x: number; y: number; z: number };
+export type Contact = { t: number; who: Who; x: number; y: number; z: number; volley?: boolean };
 export type Bounce = { t: number; x: number; y: number; out: boolean };
 export type Rally = { samples: Sample[]; dur: number; contacts: Contact[]; bounces: Bounce[]; ends: "winner" | "out" | "net" };
 
@@ -42,7 +42,9 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
   const court = courtOf(setup);
   const cb = courtBox(court);
   const server = p.s;
-  const B: V[] = p.t.map(([x, y]) => ({ x, y, z: BALL_R }));
+  // Une balle volleyée n'a pas de rebond : le point noté est l'endroit où l'autre joueur la frappe, à hauteur de volée.
+  const vol = (i: number) => i >= 1 && !!p.v?.includes(i);
+  const B: V[] = p.t.map(([x, y], i) => ({ x, y, z: vol(i) ? (Math.abs(y - NET_Y) < 4 ? 1.15 : 1.0) : BALL_R }));
   const samples: Sample[] = [];
   const contacts: Contact[] = [];
   const bounces: Bounce[] = [];
@@ -81,13 +83,15 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
 
   for (let i = 0; i < n; i++) {
     const hitter: Who = i % 2 === 0 ? server : other(server);
-    contacts.push({ t: cursor, who: hitter, x: C.x, y: C.y, z: C.z });
+    contacts.push({ t: cursor, who: hitter, x: C.x, y: C.y, z: C.z, volley: vol(i - 1) });
     const speed = i === 0 ? 34 : Math.abs(C.y - NET_Y) < 5 ? 17 : 24;
     const T = flightTime(C, B[i], speed);
     push(ballistic(C, B[i], T), T, i, hitter);
-    bounces.push({ t: cursor, x: B[i].x, y: B[i].y, out: false });
+    if (!vol(i)) bounces.push({ t: cursor, x: B[i].x, y: B[i].y, out: false });
     const receiver = other(hitter);
-    if (i < n - 1) {
+    if (i < n - 1 && vol(i)) {
+      C = { ...B[i] }; // volée : l'autre joueur frappe tout de suite, sans rebond
+    } else if (i < n - 1) {
       const zc = Math.abs(B[i].y - NET_Y) < 5 ? 1.2 : 0.9;
       const pb = postBounce(B[i], C, receiver, 1.4, zc);
       push(pb.f, pb.T, i, hitter);
@@ -97,11 +101,14 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
       const faulter: Who = n % 2 === 0 ? server : other(server);
       const isFault = p.k === "ue" || p.k === "fe";
       if (isFault && faulter === p.by) {
-        const zc = Math.abs(B[i].y - NET_Y) < 5 ? 1.2 : 0.9;
-        const pb = postBounce(B[i], C, receiver, 1.4, zc);
-        push(pb.f, pb.T, i, hitter);
-        C = pb.to;
-        contacts.push({ t: cursor, who: faulter, x: C.x, y: C.y, z: C.z });
+        if (vol(i)) C = { ...B[i] };
+        else {
+          const zc = Math.abs(B[i].y - NET_Y) < 5 ? 1.2 : 0.9;
+          const pb = postBounce(B[i], C, receiver, 1.4, zc);
+          push(pb.f, pb.T, i, hitter);
+          C = pb.to;
+        }
+        contacts.push({ t: cursor, who: faulter, x: C.x, y: C.y, z: C.z, volley: vol(i) });
         if (p.fk === "out" && p.f) {
           const tgt: V = { x: p.f[0], y: p.f[1], z: BALL_R };
           const T2 = flightTime(C, tgt, 24);
@@ -121,6 +128,7 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
         push(fall, Tf, n, faulter);
         return { samples, dur: cursor + dt, contacts, bounces, ends: "net" };
       }
+      if (vol(i)) return { samples, dur: cursor + dt, contacts, bounces, ends: "winner" }; // volée sans suite : l'échange s'arrête là
       // coup gagnant ou ace : la balle poursuit sa route derrière le fond
       const pb = postBounce(B[i], C, receiver, 3.5, 1.4);
       push(pb.f, pb.T, i, hitter);

@@ -28,6 +28,7 @@ export type Point = {
   len: number; // nombre de balles dedans (service compris)
   z?: "T" | "C" | "W"; // direction du service rentré
   t?: [number, number][]; // endroit de chaque rebond (en mètres), service compris
+  v?: number[]; // numéros des balles VOLLEYÉES (sans rebond) : le point noté est l'endroit où la volée est frappée
   f?: [number, number]; // endroit touché pour une faute dans l'échange
   fk?: "net" | "out"; // faute au filet ou dehors
 };
@@ -43,6 +44,15 @@ export const SHOTS: { id: string; label: string }[] = [
   { id: "am", label: "Amorti" },
   { id: "pa", label: "Passing" },
 ];
+/** La balle numéro k (0 = service) est-elle une volée ? Oui si la balle d'avant n'a pas rebondi. */
+export const isVolleyBall = (p: { v?: number[] }, k: number) => k >= 2 && !!p.v?.includes(k - 1);
+/** Le dernier coup du point (celui de `by`) est-il une volée ? */
+export function lastShotIsVolley(p: Pick<Point, "t" | "v" | "k">): boolean {
+  const n = p.t?.length ?? 0;
+  if (!n || !p.v?.length) return false;
+  const lastBall = p.k === "ue" || p.k === "fe" ? n : n - 1; // numéro de la dernière balle frappée
+  return lastBall >= 1 && p.v.includes(lastBall - 1);
+}
 export const shotLabel = (id?: string) => SHOTS.find((s) => s.id === id)?.label ?? "Non précisé";
 
 /* ───────── Géométrie du court (en mètres) ───────── */
@@ -100,11 +110,13 @@ export function judgeServe(server: Who, deuce: boolean, x: number, y: number, c:
   return ok ? { ok: true as const, z: serveZone(server, x, c) } : { ok: false as const };
 }
 
-/** Interprète un toucher d'échange. index = numéro de la balle dans l'échange (le service = 0). */
-export function judgeRally(server: Who, index: number, x: number, y: number, c: Court = COURTS.normal) {
+/** Interprète un toucher d'échange. index = numéro de la balle dans l'échange (le service = 0).
+ *  volley = la balle n'a pas rebondi : le toucher est l'endroit où l'autre joueur la frappe (n'importe où de son côté). */
+export function judgeRally(server: Who, index: number, x: number, y: number, c: Court = COURTS.normal, volley = false) {
   const shooter = index % 2 === 0 ? server : other(server);
   const wanted = other(shooter); // la balle doit retomber chez l'autre
   const into = sideOf(wanted);
+  if (volley) return sideOfY(y) === into ? { kind: "in" as const, shooter } : { kind: "same" as const, shooter };
   if (!inSingles(x, y, c)) return { kind: "out" as const, shooter };
   if (sideOfY(y) === into) return { kind: "in" as const, shooter };
   return { kind: "same" as const, shooter }; // même côté que la balle précédente : correction du repère
@@ -408,6 +420,7 @@ export function computeStats(setup: Setup, pts: Point[]): Stats {
     if (p.t) {
       p.t.forEach(([x, y], k) => {
         const hitter: Who = k % 2 === 0 ? p.s : other(p.s);
+        if (p.v?.includes(k)) return; // volée : pas de rebond, donc rien à ranger dans les zones
         const z = zoneOf(x, y, court);
         if (k === 0) {
           // service : profondeur dans la boîte de service, colonne = direction (T, corps, extérieur)

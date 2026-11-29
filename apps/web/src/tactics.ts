@@ -3,7 +3,7 @@ import { XC, NET_Y, courtOf, other, replay, serveZone, type Point, type Setup, t
 import { build } from "./rally3d";
 
 export type Dir = "cross" | "line" | "centre";
-export type BallInfo = { i: number; hitter: Who; dir: Dir; depth: 0 | 1 | 2; lane: 0 | 1 | 2; label: string; cx: number; cy: number; bx: number; by: number };
+export type BallInfo = { volley: boolean; i: number; hitter: Who; dir: Dir; depth: 0 | 1 | 2; lane: 0 | 1 | 2; label: string; cx: number; cy: number; bx: number; by: number };
 const DIR_LABEL: Record<Dir, string> = { cross: "croisé", line: "long de ligne", centre: "au centre" };
 const DEPTH_WORD = ["court", "à mi-court", "profond"];
 
@@ -17,17 +17,19 @@ export function balls(setup: Setup, p: Point, deuce: boolean): BallInfo[] | null
     const hitter: Who = i % 2 === 0 ? p.s : other(p.s);
     const c = r.contacts[i];
     if (!c) return;
+    const volley = !!p.v?.includes(i); // balle sans rebond : (bx, by) = endroit où elle est volleyée
     const dist = Math.abs(by - NET_Y);
-    const depth = dist < court.serv ? 0 : dist > court.len / 2 - (court.len / 2) * 0.23 ? 2 : 1;
+    const depth = volley ? 1 : dist < court.serv ? 0 : dist > court.len / 2 - (court.len / 2) * 0.23 ? 2 : 1;
     const rc = c.x - XC;
     const rb = bx - XC;
     const lane = rb < -(court.wid / 6) ? 0 : rb > court.wid / 6 ? 2 : 1;
     let dir: Dir = "centre";
     if (Math.abs(rb) > 1.3) dir = rc * rb < 0 ? "cross" : Math.abs(rc) > 1.2 ? "line" : "centre";
     let label: string;
-    if (i === 0) label = `Service ${ZONE_LABEL[serveZone(p.s, bx, court)].toLowerCase()}`;
+    if (volley) label = `${i === 1 ? "Retour" : "Balle"} ${DIR_LABEL[dir]}, repris de volée`;
+    else if (i === 0) label = `Service ${ZONE_LABEL[serveZone(p.s, bx, court)].toLowerCase()}`;
     else label = `${i === 1 ? "Retour" : "Balle"} ${DIR_LABEL[dir]}, ${DEPTH_WORD[depth]}`;
-    out.push({ i, hitter, dir, depth: depth as 0 | 1 | 2, lane: lane as 0 | 1 | 2, label, cx: c.x, cy: c.y, bx, by });
+    out.push({ volley, i, hitter, dir, depth: depth as 0 | 1 | 2, lane: lane as 0 | 1 | 2, label, cx: c.x, cy: c.y, bx, by });
   });
   return out;
 }
@@ -43,7 +45,8 @@ export function pointStory(b: BallInfo[], p: Point, nm: string): string {
     const lines = rest.filter((x) => x.dir === "line");
     if (rest.length >= 3 && crosses >= rest.length - 1) parts.push("échange croisé");
     if (lines.length) parts.push(`${lines.length > 1 ? "plusieurs changements" : "un changement"} de direction long de ligne (${lines.map((x) => nameOf(x.hitter)).filter((v, i, a) => a.indexOf(v) === i).join(" et ")})`);
-    if (rest.some((x) => x.depth === 0)) parts.push("balle courte");
+    if (rest.some((x) => x.depth === 0 && !x.volley)) parts.push("balle courte");
+    if (b.some((x, j) => j > 0 && b[j - 1].volley)) parts.push("volée");
     if (rest.some((x) => Math.abs(x.cy - NET_Y) < 4.5)) parts.push("montée au filet");
     if (b.length >= 8) parts.push("long échange de fond de court");
   }
@@ -58,6 +61,7 @@ const DEFS: { id: string; label: string; help: string }[] = [
   { id: "change", label: "Changement de direction", help: "Une balle croisée suivie d'une balle long de ligne." },
   { id: "behind", label: "Contre-pied", help: "Balle envoyée du côté opposé à l'endroit où l'adversaire vient de frapper." },
   { id: "short", label: "Balle courte", help: "Balle qui retombe près du filet (amorti, slice court)." },
+  { id: "volley", label: "Volée", help: "Le joueur frappe au moins une balle avant le rebond (volée)." },
   { id: "net", label: "Montée au filet", help: "Le joueur frappe une balle près du filet." },
   { id: "deep3", label: "Pression en fond de court", help: "Au moins 3 balles profondes jouées dans le point." },
   { id: "retdeep", label: "Retour profond", help: "Le retour retombe dans le dernier quart du court." },
@@ -86,7 +90,8 @@ export function patterns(setup: Setup, pts: Point[]): Pattern[] {
           // l'adversaire a frappé depuis (prev.cx) : on joue de l'autre côté
           return Math.abs(rc) > 1.5 && Math.abs(rb) > 2 && rc * rb < 0;
         }),
-        short: rally.some((x) => x.depth === 0),
+        short: rally.some((x) => x.depth === 0 && !x.volley),
+        volley: mine.some((x) => x.i >= 2 && !!p.v?.includes(x.i - 1)),
         net: mine.some((x) => x.i >= 1 && Math.abs(x.cy - NET_Y) < 4.5),
         deep3: rally.filter((x) => x.depth === 2).length >= 3,
         retdeep: mine.some((x) => x.i === 1 && x.depth === 2),
