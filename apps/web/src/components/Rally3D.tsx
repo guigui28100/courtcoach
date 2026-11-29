@@ -177,9 +177,24 @@ export default function Rally3D({ setup, point, deuce, names, onEnd }: { setup: 
     const S = rally.samples;
     const col = (w: Who) => (w === "me" ? "#ffb347" : "#7ec8ff");
     const netDepth = (x: number) => proj({ x, y: NET_Y, z: 0.5 })?.d ?? 0;
+    // le trait s'efface peu à peu derrière la balle, et disparaît juste après le rebond
+    const TAIL = 0.6;
+    const FADE_B = 0.25;
+    let lastB = -1;
+    for (const b of rally.bounces) if (b.t <= tNow && b.t > lastB) lastB = b.t;
+    const afterB = lastB >= 0 ? tNow - lastB : 0;
+    const gone = lastB >= 0 && afterB >= FADE_B;
+    const fadeOf = (ts: number) => {
+      const age = Math.max(0, 1 - (tNow - ts) / TAIL);
+      const kill = lastB >= 0 && ts < lastB ? Math.max(0, 1 - afterB / FADE_B) : 1;
+      return age * kill;
+    };
+    const first = Math.max(1, Math.floor((gone ? lastB : tNow - TAIL) * FPS));
     const drawTrail = (far: boolean) => {
       g.lineCap = "round";
-      for (let i = 1; i <= idx; i++) {
+      for (let i = first; i <= idx; i++) {
+        const fa = fadeOf(S[i].t);
+        if (fa <= 0.02) continue;
         const a = S[i - 1];
         const b = S[i];
         const pa = proj(a);
@@ -192,7 +207,7 @@ export default function Rally3D({ setup, point, deuce, names, onEnd }: { setup: 
         g.lineTo(pb.x, pb.y);
         g.strokeStyle = col(b.who);
         g.lineWidth = Math.max(1.6, (F * 0.05) / ((pa.d + pb.d) / 2));
-        g.globalAlpha = 0.95;
+        g.globalAlpha = 0.95 * fa;
         g.stroke();
       }
       g.globalAlpha = 1;
@@ -200,7 +215,7 @@ export default function Rally3D({ setup, point, deuce, names, onEnd }: { setup: 
     // ombre portée de la trajectoire au sol (donne la profondeur)
     g.beginPath();
     let started = false;
-    for (let i = 0; i <= idx; i += 2) {
+    for (let i = Math.max(0, first - 1); i <= idx; i += 2) {
       const q = proj({ x: S[i].x, y: S[i].y, z: 0 });
       if (!q) continue;
       if (!started) {

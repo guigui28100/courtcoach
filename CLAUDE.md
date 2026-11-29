@@ -977,3 +977,5 @@
 - Match en direct RENOMMÉ « ANALYSE DE MATCH » (29/11/2026, demandé par le coach : « un onglet analyse de match avec ton travail dedans ») : l'entrée du menu (coach, entraîneurs, parents ; `Layout.tsx`) et le titre de la page `/match-direct` s'appellent « Analyse de match » (nom court « Analyse » sur téléphone) ; contenu inchangé : saisie en direct, bilan, schémas, zones, rejeu 3D. Aucun changement du serveur.
 
 - Analyse de match, TERRAIN DE SAISIE PLUS GRAND ET PLUS DE POINT SAUTÉ (29/11/2026) : sur téléphone le terrain où l'on touche les rebonds est plus grand (cadre resserré autour du court, hauteur jusqu'à 100 % de l'écran moins 25 rem, 300 px au moins) ; après la fin d'un point, les touchers sur le terrain sont ignorés pendant 0,9 s (un double toucher ne lance plus le point suivant par erreur). Aucun changement du serveur.
+
+- Analyse de match, TRAIT DE LA BALLE QUI S'EFFACE (29/11/2026, `Rally3D.tsx`, demandé par le coach) : dans le rejeu 3D, le trait derrière la balle ne reste plus affiché : il s'efface peu à peu (queue de 0,6 s) et disparaît en 0,25 s après chaque rebond ; l'ombre au sol suit la même fenêtre. Aucun changement du serveur.
