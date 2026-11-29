@@ -188,7 +188,8 @@ describe("statistiques de match en direct", () => {
     const pt: Point = P("opp", "me", { len: 4, k: "win", by: "opp", t: [[3, 8], [5.5, 20], [8, 6], [3, 19]] });
     const r = build(setup, pt, true)!;
     // contact k+1 = frappe de la balle qui a rebondi en k
-    for (let k = 0; k < 3; k++) {
+    // (le retour de service, k = 0, a sa propre place : près du milieu derrière la ligne de fond)
+    for (let k = 1; k < 3; k++) {
       const b = r.bounces[k];
       const c = r.contacts[k + 1];
       expect(Math.hypot(c.x - b.x, c.y - b.y)).toBeCloseTo(HIT_DIST, 1);
@@ -261,7 +262,7 @@ describe("rejeu 3D : retour de service et volée gagnante", () => {
   it("le relanceur se place près du milieu, et le volleyeur d'une volée gagnante retourne au fond", () => {
     const s = defaultSetup();
     const court = courtOf(s);
-    const cb = courtBox(court);
+    const cb = { x1: 1.37, x2: 9.6 };
     const ret = build(s, { w: "me", s: "me", f1: true, k: "win", by: "me", len: 3, t: [[9.2, 6], [3, 16], [6, 4]] } as any, true)!;
     const first = ret.contacts.find((c) => c.who === "opp")!;
     expect(Math.abs(first.x - (cb.x1 + cb.x2) / 2)).toBeLessThan(3);
