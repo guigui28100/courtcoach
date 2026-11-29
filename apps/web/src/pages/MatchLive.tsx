@@ -287,7 +287,8 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
     p.k === "ace" ? "Ace" : p.k === "df" ? "Double faute" : p.k === "win" ? "Coup gagnant" : p.k === "ue" ? `Faute directe de ${name(p.by)}` : `Faute provoquée de ${name(p.by)}`;
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-2 px-1 py-2" style={{ minHeight: "calc(100dvh - 8rem)" }}>
+    <div className="mx-auto flex max-w-2xl flex-col gap-2 px-0.5 py-2" style={{ minHeight: "calc(100dvh - 8rem)" }}>
+      <div className="sticky top-0 z-20 flex flex-col gap-1 bg-chalk pb-1">
       {/* Tableau de score */}
       <div className="rounded-lg bg-ink px-3 py-2 text-white">
         <div className="grid grid-cols-[1fr_auto_auto] items-center gap-x-3 text-sm">
@@ -307,6 +308,7 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
       </div>
 
       <p className="min-h-10 text-center text-sm font-medium" aria-live="polite">{helper}</p>
+      </div>
 
       {/* Terrain */}
       <div className="relative flex-1">
@@ -314,7 +316,7 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
           ref={svg}
           viewBox={`${VB.x} ${VB.y} ${VB.w} ${VB.h}`}
           className="mx-auto block w-full select-none rounded-lg bg-[#c8643c]"
-          style={{ touchAction: "none", maxHeight: "calc(100dvh - 19rem)", minHeight: 420 }}
+          style={{ touchAction: "none", minHeight: 420 }}
           onPointerDown={onTap}
           role="img"
           aria-label="Terrain de tennis : touche l'endroit où la balle rebondit"
@@ -376,6 +378,17 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
             )}
             {answered !== last && lp.k !== "ace" && lp.k !== "df" && <p className="mt-1 text-xs text-muted">Choix proposé : {lp.k === "win" ? "coup gagnant" : lp.k === "fe" ? "faute provoquée" : "faute directe"}. Touche un bouton pour confirmer, ou continue le match.</p>}
           </div>
+          {(lp.k === "ue" || lp.k === "fe") && (
+            <div className="mt-2 rounded-lg border-2 border-line p-2">
+              <div className="mb-1.5 font-semibold">La faute de {name(lp.by)} : en coup droit ou en revers ?</div>
+              <div className="grid grid-cols-2 gap-2">
+                {([["cd", "Coup droit"], ["rv", "Revers"]] as const).map(([id, l]) => (
+                  <button key={id} aria-pressed={lp.shot === id} className={"min-h-12 rounded-lg border-2 text-sm font-semibold " + (lp.shot === id ? "border-ink bg-ink text-white" : "border-line bg-white")} onClick={() => edit((p) => ({ ...p, shot: p.shot === id ? undefined : id }))}>{l}</button>
+                ))}
+              </div>
+              <p className="mt-1 text-xs text-muted">Pour un autre coup (volée, smash, lob…), utilise la ligne « Coup » dessous.</p>
+            </div>
+          )}
           {lp.k !== "ace" && lp.k !== "df" && (
             <div className="mt-1 flex flex-wrap gap-1">
               <span className="text-xs text-muted">Coup :</span>
@@ -409,13 +422,28 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
         </div>
       )}
       {next >= 1 && (
-        <button
-          aria-pressed={!!cur.vol}
-          className={"min-h-12 rounded-lg border-2 text-sm font-medium " + (cur.vol ? "border-[#d9822b] bg-[#d9822b] text-white" : "border-line bg-white")}
-          onClick={() => setCur({ ...cur, vol: !cur.vol })}
-        >
-          {cur.vol ? `Volée de ${name(volleyer)} : touche où il la frappe (re-touche ce bouton pour annuler)` : `Volée : ${name(volleyer)} reprend la balle avant le rebond`}
-        </button>
+        <div className="rounded-lg border-2 border-line bg-white p-2">
+          <div className="mb-1.5 text-sm font-semibold">Volée (balle reprise avant le rebond)</div>
+          <div className="grid grid-cols-2 gap-2">
+            {(["me", "opp"] as Who[]).map((w) => {
+              const ok = w === volleyer;
+              const on = ok && !!cur.vol;
+              return (
+                <button
+                  key={w}
+                  aria-pressed={on}
+                  disabled={!ok}
+                  className={"min-h-12 rounded-lg border-2 px-1 text-sm font-medium disabled:opacity-40 " + (on ? "text-white" : "bg-white")}
+                  style={{ borderColor: COL[w], background: on ? COL[w] : undefined }}
+                  onClick={() => setCur({ ...cur, vol: !cur.vol })}
+                >
+                  {on ? `Volée de ${name(w)} : touche où il la frappe (re-touche pour annuler)` : `Volée de ${name(w)}`}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1.5 text-xs text-muted">Seul le joueur qui frappe la balle suivante peut volleyer ; l'autre bouton est grisé. Si tu as oublié une balle, touche-la d'abord.</p>
+        </div>
       )}
       <div className="rounded-lg border-2 border-ink bg-white p-2">
         <div className="mb-1.5 text-sm font-semibold">🏁 Le point est terminé ? Touche le gagnant :</div>
