@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NET_Y, XC, courtBox, courtOf, type Point, type Setup, type Who } from "../matchStats";
 import { BALL_R, FPS, build, playerAt, type Rally } from "../rally3d";
+import { COMMENTATORS, commentary } from "../commentary";
 
 type V3 = { x: number; y: number; z: number };
 type Cam = { eye: V3; target: V3; fov: number };
@@ -59,6 +60,36 @@ export default function Rally3D({ setup, point, deuce, names, onEnd }: { setup: 
   const rally: Rally | null = useMemo(() => build(setup, point, deuce), [setup, point, deuce]);
   const court = courtOf(setup);
   const cb = courtBox(court);
+  // commentaires « comme à la télé » (deux commentateurs ; phrases écrites à l'avance, rien n'est envoyé)
+  const [talk, setTalk] = useState(() => { try { return localStorage.getItem("cc-commentaires") !== "non"; } catch { return true; } });
+  const [voice, setVoice] = useState(false);
+  const lines = useMemo(() => (rally ? commentary(setup, point, deuce, rally, names) : []), [rally, setup, point, deuce, names.me, names.opp]);
+  let lineIdx = -1;
+  for (let k = 0; k < lines.length && lines[k].t <= tNow; k++) lineIdx = k;
+  const speech = typeof window !== "undefined" && "speechSynthesis" in window ? window.speechSynthesis : null;
+  const [hasVoice, setHasVoice] = useState(false);
+  useEffect(() => {
+    if (!speech) return;
+    const check = () => setHasVoice(speech.getVoices().some((v) => v.lang.startsWith("fr") && v.localService));
+    check();
+    speech.addEventListener?.("voiceschanged", check);
+    return () => speech.removeEventListener?.("voiceschanged", check);
+  }, [speech]);
+  // la voix : seulement les voix installées sur l'appareil (jamais une voix qui passe par Internet)
+  useEffect(() => {
+    if (!speech || !voice || !talk || !playing || lineIdx < 0) return;
+    const l = lines[lineIdx];
+    const fr = speech.getVoices().filter((v) => v.lang.startsWith("fr") && v.localService);
+    if (!fr.length) return;
+    speech.cancel();
+    const u = new SpeechSynthesisUtterance(l.text);
+    u.voice = fr[l.voice % fr.length];
+    u.lang = "fr-FR";
+    u.pitch = l.voice === 0 ? 1 : 0.8;
+    u.rate = 1.05;
+    speech.speak(u);
+  }, [lineIdx, voice, talk, playing, speech]);
+  useEffect(() => () => { speech?.cancel(); }, [speech]);
 
   useEffect(() => {
     tRef.current = 0;
@@ -83,7 +114,7 @@ export default function Rally3D({ setup, point, deuce, names, onEnd }: { setup: 
     let raf = 0;
     let last = performance.now();
     const loop = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
+      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); // jamais négatif (le 1er repère d'animation peut précéder l'horloge)
       last = now;
       tRef.current = Math.min(rally.dur, tRef.current + dt * speed);
       setTNow(tRef.current);
@@ -901,7 +932,7 @@ export default function Rally3D({ setup, point, deuce, names, onEnd }: { setup: 
   }, [rally, tNow, camId, size, cb.x1, cb.x2, cb.y0, cb.y1, court, point.s]);
 
   if (!rally) return <p className="text-sm text-muted">Pas de trajectoire enregistrée pour ce point (service raté, ou match noté avant cette option).</p>;
-  const idx = Math.min(rally.samples.length - 1, Math.floor(tNow * FPS));
+  const idx = Math.max(0, Math.min(rally.samples.length - 1, Math.floor(tNow * FPS)));
   const cur = rally.samples[idx];
   const who = cur.who === "me" ? names.me : names.opp;
   const done = tNow >= rally.dur - 0.01;
@@ -917,6 +948,24 @@ export default function Rally3D({ setup, point, deuce, names, onEnd }: { setup: 
         <div className="pointer-events-none absolute left-2 top-2 rounded bg-black/55 px-2 py-1 text-xs text-white">
           Balle {cur.ball + 1} · {who}
         </div>
+        {talk && lineIdx >= 0 && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-stretch bg-black/75 text-white" aria-live="polite">
+            <div className="flex shrink-0 flex-col justify-center px-2 py-1 text-[11px] font-semibold uppercase leading-tight" style={{ background: COMMENTATORS[lines[lineIdx].voice].color }}>
+              🎙️ {COMMENTATORS[lines[lineIdx].voice].name}
+            </div>
+            <div className="min-w-0 px-2 py-1.5 text-sm leading-snug">{lines[lineIdx].text}</div>
+          </div>
+        )}
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm">
+        <button type="button" aria-pressed={talk} className={"min-h-10 rounded border px-3 " + (talk ? "border-ink bg-ink text-white" : "border-line bg-white")} onClick={() => { const v = !talk; setTalk(v); if (!v) speech?.cancel(); try { localStorage.setItem("cc-commentaires", v ? "oui" : "non"); } catch { /* ignoré */ } }}>
+          🎙️ Commentateurs : {talk ? "oui" : "non"}
+        </button>
+        {talk && hasVoice && (
+          <button type="button" aria-pressed={voice} className={"min-h-10 rounded border px-3 " + (voice ? "border-ink bg-ink text-white" : "border-line bg-white")} onClick={() => { setVoice(!voice); speech?.cancel(); }}>
+            🔊 Voix : {voice ? "oui" : "non"}
+          </button>
+        )}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <button type="button" className="min-h-11 rounded-lg border-2 border-ink bg-ink px-4 text-sm font-medium text-white" onClick={() => { if (done) { tRef.current = 0; setTNow(0); } setPlaying(!playing || done); }}>
