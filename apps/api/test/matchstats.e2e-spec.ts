@@ -1,0 +1,104 @@
+import { describe, it, expect } from "vitest";
+import { defaultSetup, replay, step, initial, serverOf, judgeServe, judgeRally, computeStats, pointsText, serviceBox, type Point, type Setup, type Who } from "../../web/src/matchStats";
+
+const P = (w: Who, s: Who, extra: Partial<Point> = {}): Point => ({ w, s, f1: true, k: "win", by: w, len: 4, ...extra });
+const play = (setup: Setup, seq: Who[]) => { let st = initial(setup); for (const w of seq) st = step(setup, st, w); return st; };
+const rep = (w: Who, n: number): Who[] => Array(n).fill(w);
+
+describe("statistiques de match en direct", () => {
+  it("un jeu se gagne à 4 points avec 2 d'écart, le serveur change", () => {
+    const s = defaultSetup();
+    const st = play(s, rep("me", 4));
+    expect(st.gm).toBe(1);
+    expect(serverOf(st)).toBe("opp");
+    const d = play(s, [...rep("me", 3), ...rep("opp", 3)]);
+    expect(pointsText(s, d)).toEqual(["40", "40"]);
+    expect(play(s, [...rep("me", 3), ...rep("opp", 3), "me"]).gm).toBe(0);
+    expect(play(s, [...rep("me", 3), ...rep("opp", 3), "me", "me"]).gm).toBe(1);
+  });
+  it("sans avantage : le point décisif à 40-40", () => {
+    const s = { ...defaultSetup(), noAd: true };
+    expect(play(s, [...rep("me", 3), ...rep("opp", 3), "opp"]).go).toBe(1);
+  });
+  it("jeu décisif à 6-6, rotation du service, puis set et match", () => {
+    const s = { ...defaultSetup(), bestOf: 1 as const };
+    let st = initial(s);
+    for (let g = 0; g < 5; g++) { st = play(s, []); }
+    // 5-5 puis 6-5 puis 6-6
+    st = initial(s);
+    const games: Who[] = ["me", "opp", "me", "opp", "me", "opp", "me", "opp", "me", "opp", "me", "opp"];
+    for (const g of games) for (const w of rep(g, 4)) st = step(s, st, w);
+    expect(st.tb).toBe(true);
+    const first = serverOf(st);
+    st = step(s, st, "me");
+    expect(serverOf(st)).toBe(first === "me" ? "opp" : "me");
+    st = step(s, st, "me");
+    expect(serverOf(st)).toBe(first === "me" ? "opp" : "me");
+    st = step(s, st, "me");
+    expect(serverOf(st)).toBe(first);
+    for (let i = 0; i < 4; i++) st = step(s, st, "me");
+    expect(st.done).toBe(true);
+    expect(st.winner).toBe("me");
+    expect(st.sets[0]).toMatchObject({ m: 7, o: 6 });
+  });
+  it("super jeu décisif à 10 au set décisif", () => {
+    const s = { ...defaultSetup(), bestOf: 3 as const, finalMtb: true };
+    let st = initial(s);
+    for (const w of ["me", "opp", "me", "opp"] as Who[]) {
+      // un set 6-0 pour chacun
+      for (let g = 0; g < 6; g++) for (const x of rep(w, 4)) st = step(s, st, x);
+      if (w === "opp") break;
+      if (w === "me") continue;
+    }
+    expect(st.setsM).toBe(1);
+    expect(st.setsO).toBe(1);
+    expect(st.mtb).toBe(true);
+    for (let i = 0; i < 10; i++) st = step(s, st, "opp");
+    expect(st.done).toBe(true);
+    expect(st.winner).toBe("opp");
+  });
+  it("la boîte de service dépend du serveur et du côté", () => {
+    const a = serviceBox("me", true);
+    expect(a.x2).toBeCloseTo(5.485);
+    expect(a.y2).toBeCloseTo(11.885);
+    const b = serviceBox("opp", true);
+    expect(b.x1).toBeCloseTo(5.485);
+    expect(b.y1).toBeCloseTo(11.885);
+  });
+  it("service : dedans ou faute selon l'endroit touché", () => {
+    expect(judgeServe("me", true, 3, 8).ok).toBe(true);
+    expect(judgeServe("me", true, 8, 8).ok).toBe(false);
+    expect(judgeServe("me", true, 3, 3).ok).toBe(false);
+    const z = judgeServe("me", true, 5, 8);
+    expect(z.ok && z.z).toBe("T");
+  });
+  it("échange : bon, faute (dehors) ou correction", () => {
+    // moi au service, balle 0 = service ; balle 1 = retour de l'adversaire, doit tomber en bas (mon côté)
+    expect(judgeRally("me", 1, 5, 18)).toMatchObject({ kind: "in", shooter: "opp" });
+    expect(judgeRally("me", 1, 5, 2)).toMatchObject({ kind: "same" });
+    expect(judgeRally("me", 1, 5, 25)).toMatchObject({ kind: "out", shooter: "opp" });
+    expect(judgeRally("me", 2, 5, 25)).toMatchObject({ kind: "out", shooter: "me" });
+    expect(judgeRally("me", 2, 5, 5)).toMatchObject({ kind: "in", shooter: "me" });
+  });
+  it("statistiques : service, retour, fautes, points importants", () => {
+    const s = defaultSetup();
+    const pts: Point[] = [
+      P("me", "me", { k: "ace", len: 1, z: "T", by: "me" }),
+      P("opp", "me", { f1: false, k: "df", len: 0, by: "me" }),
+      P("me", "me", { k: "ue", w: "me", by: "opp", shot: "cd", len: 5 }),
+      P("opp", "me", { k: "win", by: "opp", shot: "rv", len: 9 }),
+    ];
+    const st = computeStats(s, pts);
+    expect(st.total).toBe(4);
+    expect(st.me.aces).toBe(1);
+    expect(st.me.df).toBe(1);
+    expect(st.opp.ue).toBe(1);
+    expect(st.opp.shots.cd.e).toBe(1);
+    expect(st.me.first).toBe(3);
+    expect(st.me.secondN).toBe(1);
+    expect(st.me.zones.T.won).toBe(1);
+    expect(st.longest).toBe(9);
+    expect(st.momentum).toEqual([1, 0, 1, 0]);
+    expect(replay(s, pts).st.gm + replay(s, pts).st.go).toBeGreaterThanOrEqual(0);
+  });
+});
