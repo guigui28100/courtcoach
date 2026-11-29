@@ -51,7 +51,7 @@ export default function MatchLive() {
   if (view === "bilan" && match) return <Bilan m={match} onUpdate={update} onBack={() => setView(match.done ? "home" : "live")} />;
   return (
     <Page>
-      <h1 className="font-serif text-3xl">Statistiques d'un match en direct</h1>
+      <h1 className="font-serif text-3xl">Analyse de match</h1>
       <p className="mt-2 max-w-xl text-muted">Pendant le match, touche l'écran à chaque endroit où la balle rebondit. L'outil comprend tout seul si la balle est bonne ou faute, qui gagne le point et tient le score.</p>
       <div className="mt-5 rounded-lg border border-line bg-white p-4 text-sm text-muted">
         <b className="text-ink">Vie privée :</b> les matchs restent sur ce téléphone ou cet ordinateur (rien n'est envoyé sur Internet). On note seulement le classement de l'adversaire, jamais son nom.

@@ -15,7 +15,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: "/coach/prof", label: "Ton agenda", short: "Agenda", icon: "cal" },
     { to: "/coach/planning-profs", label: "Planning des profs", short: "Profs", icon: "users" },
     { to: "/progression", label: "Mes cours", short: "Cours", icon: "book" },
-    { to: "/match-direct", label: "Match en direct", short: "Match", icon: "star" },
+    { to: "/match-direct", label: "Analyse de match", short: "Analyse", icon: "star" },
     { to: "/coach/club", label: "Planning du club", short: "Club", icon: "cal" },
     { to: "/coach/club/partenaires", label: "Partenaires (sponsoring)", short: "Sponsors", icon: "star" },
     { to: "/coach/securite", label: "Sécurité", icon: "shield" },
@@ -23,7 +23,7 @@ const NAV: Record<Role, NavItem[]> = {
   TRAINER: [
     { to: "/coach/centre", label: "Mes jeunes · Centre", short: "Jeunes", icon: "users" },
     { to: "/progression", label: "Mes cours", short: "Cours", icon: "book" },
-    { to: "/match-direct", label: "Match en direct", short: "Match", icon: "star" },
+    { to: "/match-direct", label: "Analyse de match", short: "Analyse", icon: "star" },
     { to: "/coach/club", label: "Planning du club", short: "Club", icon: "cal" },
     { to: "/coach/securite", label: "Sécurité", icon: "shield" },
   ],
@@ -39,7 +39,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: "/mot-de-passe", label: "Mon mot de passe", short: "Mot de passe", icon: "shield" },
   ],
   ADULT: [{ to: "/espace", label: "Mon espace", icon: "home" }],
-  GUARDIAN: [{ to: "/suivi", label: "Mon suivi", icon: "star" }, { to: "/match-direct", label: "Match en direct", short: "Match", icon: "star" }],
+  GUARDIAN: [{ to: "/suivi", label: "Mon suivi", icon: "star" }, { to: "/match-direct", label: "Analyse de match", short: "Analyse", icon: "star" }],
   YOUTH: [{ to: "/suivi", label: "Mon suivi", icon: "star" }],
 };
 
