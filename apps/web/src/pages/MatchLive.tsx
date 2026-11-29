@@ -287,7 +287,7 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
     p.k === "ace" ? "Ace" : p.k === "df" ? "Double faute" : p.k === "win" ? "Coup gagnant" : p.k === "ue" ? `Faute directe de ${name(p.by)}` : `Faute provoquée de ${name(p.by)}`;
 
   return (
-    <div className="mx-auto flex max-w-md flex-col gap-2 px-2 py-2" style={{ minHeight: "calc(100dvh - 8rem)" }}>
+    <div className="mx-auto flex max-w-2xl flex-col gap-2 px-1 py-2" style={{ minHeight: "calc(100dvh - 8rem)" }}>
       {/* Tableau de score */}
       <div className="rounded-lg bg-ink px-3 py-2 text-white">
         <div className="grid grid-cols-[1fr_auto_auto] items-center gap-x-3 text-sm">
@@ -314,7 +314,7 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
           ref={svg}
           viewBox={`${VB.x} ${VB.y} ${VB.w} ${VB.h}`}
           className="mx-auto block w-full select-none rounded-lg bg-[#c8643c]"
-          style={{ touchAction: "none", maxHeight: "calc(100dvh - 25rem)", minHeight: 300 }}
+          style={{ touchAction: "none", maxHeight: "calc(100dvh - 19rem)", minHeight: 420 }}
           onPointerDown={onTap}
           role="img"
           aria-label="Terrain de tennis : touche l'endroit où la balle rebondit"
