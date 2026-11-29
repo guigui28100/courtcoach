@@ -40,34 +40,19 @@ export function commentary(setup: Setup, p: Point, deuce: boolean, rally: Rally,
 
   // 1. Le service
   add(0, 0, `${Nm(server)} au service, ${p.f1 ? "première" : "seconde"} balle.`);
-  const serveWord = b[0].label.replace(/^Service /, "").toLowerCase();
-  add(ct(0) + 0.35, 1, pick([`Service ${serveWord}.`, `Il place sa balle ${serveWord}.`], seed));
-
-  // 2. L'échange : on ne commente que ce qui mérite une phrase
-  let spoken = 0;
+  // 2. L'échange : UNE seule remarque au milieu, la plus intéressante (sinon on n'entend plus rien)
+  const cand: { pr: number; t: number; voice: 0 | 1; text: string }[] = [];
   for (const x of b) {
     if (x.i === 0) continue;
     const who = nm(x.hitter);
     const t = ct(x.i);
-    if (x.i === 1) {
-      const deep = x.depth === 2 ? "bien profond" : x.depth === 0 ? "court" : "à mi-court";
-      add(t, 0, pick([`Retour ${x.volley ? "de volée " : ""}${x.dir === "cross" ? "croisé" : x.dir === "line" ? "le long de la ligne" : "au centre"}, ${deep}.`, `${Nm(x.hitter)} remet la balle, ${deep}.`], seed));
-      spoken++;
-    } else if (x.volley) {
-      add(t, 1, pick([`Volée de ${who} !`, `${Nm(x.hitter)} prend la balle de volée.`], seed + x.i));
-      spoken++;
-    } else if (x.depth === 0 && x.i >= 2) {
-      add(t, 0, pick([`Balle courte de ${who}.`, `${Nm(x.hitter)} raccourcit l'échange.`], seed + x.i));
-      spoken++;
-    } else if (x.i >= 2 && x.dir === "line" && b[x.i - 1]?.dir === "cross") {
-      add(t, 1, pick([`${Nm(x.hitter)} change de direction, long de ligne.`, `Changement de direction de ${who}.`], seed + x.i));
-      spoken++;
-    } else if (x.i === 5 || x.i === 9 || x.i === 14) {
-      add(t, 0, `Déjà ${x.i + 1} frappes dans cet échange, ${x.i >= 9 ? "quel combat !" : "ça dure."}`);
-      spoken++;
-    }
+    if (x.volley) cand.push({ pr: 4, t, voice: 1, text: pick([`Volée de ${who} !`, `${Nm(x.hitter)} prend la balle de volée.`], seed + x.i) });
+    else if (x.i >= 2 && x.dir === "line" && b[x.i - 1]?.dir === "cross") cand.push({ pr: 3, t, voice: 1, text: pick([`${Nm(x.hitter)} change de direction, long de ligne.`, `Changement de direction de ${who}.`], seed + x.i) });
+    else if (x.depth === 0 && x.i >= 2) cand.push({ pr: 2, t, voice: 0, text: pick([`Balle courte de ${who}.`, `${Nm(x.hitter)} raccourcit l'échange.`], seed + x.i) });
+    else if (x.i === 5 || x.i === 9 || x.i === 14) cand.push({ pr: 1, t, voice: 0, text: `Déjà ${x.i + 1} frappes dans cet échange, ${x.i >= 9 ? "quel combat !" : "ça dure."}` });
   }
-  void spoken;
+  const mid = cand.sort((u, v) => v.pr - u.pr || u.t - v.t)[0];
+  if (mid) add(mid.t, mid.voice, mid.text);
 
   // 3. La fin du point
   const lastT = rally.samples.length ? rally.samples[rally.samples.length - 1].t : rally.dur;
@@ -87,7 +72,7 @@ export function commentary(setup: Setup, p: Point, deuce: boolean, rally: Rally,
   else if (b.some((x) => Math.abs(x.cy - NET_Y) < 4.5)) add(lastT + 0.2, 1, "Le jeu au filet a fait la différence.");
   void other;
 
-  // pas de phrases qui se chevauchent : au moins 0,9 s entre deux phrases
+  // pas de phrases qui se chevauchent : au moins 0,9 s entre deux phrases (la voix les lit les unes après les autres)
   out.sort((a, c) => a.t - c.t);
   const spaced: Line[] = [];
   for (const l of out) {
