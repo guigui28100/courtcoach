@@ -56,8 +56,8 @@ export function pointStory(b: BallInfo[], p: Point, nm: string): string {
 export type Schema = { who: Who; id: string; label: string; text: string };
 
 /** Les schémas tactiques employés dans UN point, joueur par joueur (règles écrites à l'avance, pas d'IA). */
-export function schemasOf(setup: Setup, p: Point, deuce: boolean): Schema[] {
-  const b = balls(setup, p, deuce);
+export function schemasOf(setup: Setup, p: Point, deuce: boolean, pre?: BallInfo[] | null): Schema[] {
+  const b = pre ?? balls(setup, p, deuce);
   if (!b || b.length < 2) return [];
   const court = courtOf(setup);
   const out: Schema[] = [];
@@ -171,7 +171,7 @@ export function patterns(setup: Setup, pts: Point[]): Pattern[] {
   pts.forEach((p, k) => {
     const b = balls(setup, p, ctx[k].deuce);
     if (!b) return;
-    const sch = schemasOf(setup, p, ctx[k].deuce);
+    const sch = schemasOf(setup, p, ctx[k].deuce, b);
     for (const P of ["me", "opp"] as Who[]) {
       const mine = b.filter((x) => x.hitter === P);
       const rally = mine.filter((x) => x.i >= 1);
