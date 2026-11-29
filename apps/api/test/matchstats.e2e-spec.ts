@@ -1,4 +1,5 @@
 import { build, flightTime, HIT_DIST, playerAt } from "../../web/src/rally3d";
+import { commentary, COMMENTATORS } from "../../web/src/commentary";
 import { balls, patterns, schemasOf } from "../../web/src/tactics";
 import { describe, it, expect } from "vitest";
 import { courtOf, defaultSetup, replay, step, initial, serverOf, judgeServe, judgeRally, COURTS, zoneOf, setEnding, endsWithWinner, computeStats, pointsText, serviceBox, lastShotIsVolley, type Point, type Setup, type Who } from "../../web/src/matchStats";
@@ -168,6 +169,19 @@ describe("statistiques de match en direct", () => {
     expect(Math.abs(later.y - 11.885)).toBeGreaterThan(Math.abs(net.y - 11.885) + 3); // revenu vers le fond
     expect(Math.abs(later.x - net.x)).toBeGreaterThanOrEqual(0);
     expect(schemasOf(setup, pt, true).some((x) => x.id === "smash")).toBe(true);
+  });
+  it("commentateurs : des phrases dans l'ordre, deux voix, la fin du point est annoncée", () => {
+    const setup = defaultSetup();
+    const pt: Point = P("me", "me", { by: "me", len: 4, t: [[2.9, 8.8], [5.5, 19.9], [7.8, 4.2], [3.6, 20.8]] });
+    const r = build(setup, pt, true)!;
+    const lines = commentary(setup, pt, true, r, { me: "", opp: "Adversaire" });
+    expect(lines.length).toBeGreaterThanOrEqual(4);
+    expect(lines[0].text).toContain("au service");
+    expect(lines.some((l) => l.text.includes("Coup gagnant"))).toBe(true);
+    expect(new Set(lines.map((l) => l.voice)).size).toBe(2);
+    expect(COMMENTATORS.length).toBe(2);
+    for (let i = 1; i < lines.length; i++) expect(lines[i].t).toBeGreaterThanOrEqual(lines[i - 1].t + 0.89);
+    expect(lines[lines.length - 1].t).toBeLessThan(r.dur);
   });
   it("3D : le joueur frappe toujours à la même distance du rebond", () => {
     const setup = defaultSetup();
