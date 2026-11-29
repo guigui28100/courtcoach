@@ -19,7 +19,7 @@ function saveAll(list: Stored[]) {
 }
 
 type Tap = { x: number; y: number; v?: boolean }; // v : balle volleyée (sans rebond), le point est l'endroit de la frappe
-type Cur = { sn: 1 | 2; taps: Tap[]; z?: "T" | "C" | "W"; f1: boolean; fault: Tap | null; vol?: boolean };
+type Cur = { sn: 1 | 2; taps: Tap[]; z?: "T" | "C" | "W"; f1: boolean; fault: Tap | null; vol?: boolean; pend?: { t: Tap; kind: "serve" | "rally"; shooter?: Who } };
 type Snap = { points: Point[]; cur: Cur; angry: number; last: number | null };
 const freshCur = (): Cur => ({ sn: 1, taps: [], f1: false, fault: null });
 
@@ -213,19 +213,25 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
     const t = { x: p.x, y: p.y };
     if (cur.taps.length === 0) {
       const j = judgeServe(server, deuce, t.x, t.y, court);
-      if (j.ok) { snap(); setLast(null); setCur({ ...cur, taps: [t], z: j.z, f1: cur.sn === 1, fault: null }); }
-      else serveFault(t);
+      if (j.ok) { snap(); setLast(null); setCur({ ...cur, taps: [t], z: j.z, f1: cur.sn === 1, fault: null, pend: undefined }); }
+      else setCur({ ...cur, pend: { t, kind: "serve" } }); // faute possible : on demande confirmation, rien ne compte avant
       return;
     }
     const j = judgeRally(server, cur.taps.length, t.x, t.y, court, !!cur.vol);
     if (cur.vol) {
       // volée : on note où elle est frappée ; hors du côté de l'autre joueur, on ne fait rien
-      if (j.kind === "in") { snap(); setCur({ ...cur, vol: false, taps: [...cur.taps, { ...t, v: true }] }); }
+      if (j.kind === "in") { snap(); setCur({ ...cur, vol: false, pend: undefined, taps: [...cur.taps, { ...t, v: true }] }); }
       return;
     }
-    if (j.kind === "in") { snap(); setCur({ ...cur, taps: [...cur.taps, t] }); }
-    else if (j.kind === "same") { setCur({ ...cur, taps: [...cur.taps.slice(0, -1), { ...t, v: cur.taps[cur.taps.length - 1]?.v }] }); }
-    else fault(j.shooter, t);
+    if (j.kind === "in") { snap(); setCur({ ...cur, pend: undefined, taps: [...cur.taps, t] }); }
+    else if (j.kind === "same") { setCur({ ...cur, pend: undefined, taps: [...cur.taps.slice(0, -1), { ...t, v: cur.taps[cur.taps.length - 1]?.v }] }); }
+    else setCur({ ...cur, pend: { t, kind: "rally", shooter: j.shooter } }); // balle dehors : confirmation demandée
+  };
+  const confirmFault = () => {
+    const pd = cur.pend;
+    if (!pd) return;
+    if (pd.kind === "serve") serveFault(pd.t);
+    else fault(pd.shooter ?? shooterNext, pd.t);
   };
   const net = () => {
     if (cur.taps.length === 0) serveFault(null);
@@ -315,6 +321,12 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
           {next === 0 && <circle cx={spot.x} cy={spot.y} r={0.55} fill="#fff" stroke="#222" strokeWidth={0.1} />}
           <text x={VB.x + 0.3} y={cb.y0 - 1.8} fontSize={0.9} fill="#fff" fillOpacity={0.8}>Adversaire</text>
           <text x={VB.x + 0.3} y={cb.y1 + 2.2} fontSize={0.9} fill="#fff" fillOpacity={0.8}>{nm}</text>
+          {cur.pend && (
+            <g>
+              <circle cx={cur.pend.t.x} cy={cur.pend.t.y} r={0.9} fill="#b91c1c" fillOpacity={0.35} stroke="#b91c1c" strokeWidth={0.15} strokeDasharray="0.3 0.2" />
+              <text x={cur.pend.t.x} y={cur.pend.t.y + 0.5} fontSize={1.5} textAnchor="middle" fill="#fff" stroke="#b91c1c" strokeWidth={0.1}>✕</text>
+            </g>
+          )}
           {cur.fault && <text x={cur.fault.x} y={cur.fault.y + 0.4} fontSize={1.6} textAnchor="middle" fill="#fff" stroke="#b91c1c" strokeWidth={0.1}>✕</text>}
           {cur.taps.map((t, i) => {
             const shooter = i % 2 === 0 ? server : other(server);
@@ -374,6 +386,17 @@ function Live({ m, onSave, onBilan, onHome }: { m: Stored; onSave: (m: Stored) =
       )}
 
       {/* Boutons */}
+      {cur.pend && (
+        <div className="rounded-lg border-2 border-red-600 bg-red-50 p-2" role="alert">
+          <div className="mb-1.5 text-sm font-semibold">
+            {cur.pend.kind === "serve" ? "Balle en dehors de la boîte de service : c'est une faute de service ?" : "Balle en dehors du court : c'est une faute ?"}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button className="min-h-12 rounded-lg border-2 border-red-700 bg-red-700 text-sm font-medium text-white" onClick={confirmFault}>Oui, c'est une faute</button>
+            <button className="min-h-12 rounded-lg border-2 border-line bg-white text-sm font-medium" onClick={() => setCur({ ...cur, pend: undefined })}>Non, annuler ce toucher</button>
+          </div>
+        </div>
+      )}
       {next >= 1 && (
         <button
           aria-pressed={!!cur.vol}
