@@ -104,7 +104,7 @@ export function build(setup: Setup, p: Point, deuce: boolean): Rally | null {
     } else if (i < n - 1) {
       const zc = Math.abs(B[i].y - NET_Y) < 5 ? 1.2 : 0.9;
       // retour de service : le relanceur attend derrière la ligne de fond, près du couloir du côté où arrive le service
-      const spot = i === 0 ? { x: B[0].x >= XC ? cb.x2 - 0.4 : cb.x1 + 0.4, y: sideOf(receiver) === "B" ? cb.y1 + 0.5 : cb.y0 - 0.5 } : undefined;
+      const spot = i === 0 ? { x: B[0].x >= XC ? cb.x2 + 0.1 : cb.x1 - 0.1, y: sideOf(receiver) === "B" ? cb.y1 + 0.5 : cb.y0 - 0.5 } : undefined;
       const pb = postBounce(B[i], C, receiver, 1.4, zc, HIT_DIST, spot);
       push(pb.f, pb.T, i, hitter);
       C = pb.to;
