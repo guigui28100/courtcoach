@@ -84,7 +84,6 @@ export default function Rally3D({ setup, point, deuce, names, onEnd }: { setup: 
     const all = speech.getVoices().filter((v) => v.lang.startsWith("fr"));
     const fr = all.some((v) => v.localService) ? all.filter((v) => v.localService) : all;
     if (!fr.length) return;
-    speech.cancel();
     const u = new SpeechSynthesisUtterance(l.text);
     u.voice = fr[l.voice % fr.length];
     u.lang = "fr-FR";
@@ -98,7 +97,8 @@ export default function Rally3D({ setup, point, deuce, names, onEnd }: { setup: 
     tRef.current = 0;
     setTNow(0);
     setPlaying(true);
-  }, [rally]);
+    speech?.cancel(); // nouveau point : on coupe la voix de l'ancien
+  }, [rally]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const el = wrap.current;
@@ -971,7 +971,7 @@ export default function Rally3D({ setup, point, deuce, names, onEnd }: { setup: 
         )}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <button type="button" className="min-h-11 rounded-lg border-2 border-ink bg-ink px-4 text-sm font-medium text-white" onClick={() => { if (done) { tRef.current = 0; setTNow(0); } setPlaying(!playing || done); }}>
+        <button type="button" className="min-h-11 rounded-lg border-2 border-ink bg-ink px-4 text-sm font-medium text-white" onClick={() => { if (done) { speech?.cancel(); tRef.current = 0; setTNow(0); } setPlaying(!playing || done); }}>
           {done ? "↻ Revoir" : playing ? "⏸ Pause" : "▶ Lecture"}
         </button>
         {[0.25, 0.5, 1].map((s) => (
