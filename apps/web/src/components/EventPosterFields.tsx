@@ -56,7 +56,7 @@ export const isAnimation = (kind: string) => kind === "ANIMATION";
 export const isTournoi = (kind: string) => kind === "TOURNOI";
 export const hasSimpleForm = (kind: string) => isAnimation(kind) || isTournoi(kind);
 // Types d'événements où personne ne paie ni ne s'inscrit : pas de « formules et prix » ni d'« inscriptions » dans leur formulaire d'affiche
-export const noPrice = (kind?: string) => !!kind && (kind === "EQUIPES" || kind === "TERRE_BATTUE" || kind === "DEBUT_COURS" || kind === "FIN_COURS" || kind === "AG" || kind === "AGE" || kind.startsWith("BULLE") || kind.startsWith("MAINT_"));
+export const noPrice = (kind?: string) => !!kind && (kind === "EQUIPES" || kind === "TERRE_BATTUE" || kind === "DEBUT_COURS" || kind === "FIN_COURS" || kind === "AG" || kind === "AGE" || kind === "FETE_ECOLE" || kind.startsWith("BULLE") || kind.startsWith("MAINT_"));
 const SUGGEST = ["Adhérent", "Non adhérent", "Journée", "Demi-journée", "Semaine complète", "1 enfant", "2e enfant"];
 // Les formules habituelles des stages enfants du club (les prix restent à écrire)
 export const KIDS_AUDIENCE = "Enfants et ados de 6 à 17 ans · mini tennis de 3 à 5 ans";

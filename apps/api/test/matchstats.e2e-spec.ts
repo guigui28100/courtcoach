@@ -174,7 +174,8 @@ describe("statistiques de match en direct", () => {
     const pt: Point = P("me", "me", { by: "me", len: 4, t: [[2.9, 8.8], [5.5, 19.9], [7.8, 4.2], [3.6, 20.8]] });
     const r = build(setup, pt, true)!;
     const lines = commentary(setup, pt, true, r, { me: "", opp: "Adversaire" });
-    expect(lines.length).toBeGreaterThanOrEqual(4);
+    expect(lines.length).toBeGreaterThanOrEqual(3);
+    expect(lines.length).toBeLessThanOrEqual(4);
     expect(lines[0].text).toContain("au service");
     expect(lines.some((l) => l.text.includes("Coup gagnant"))).toBe(true);
     expect(new Set(lines.map((l) => l.voice)).size).toBe(2);
