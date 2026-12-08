@@ -217,8 +217,10 @@ export function EventPosterFields({ value, onChange, kind }: { value: PosterInfo
   return (
     <div className="grid gap-3">
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block text-sm font-bold text-ink">🕒 Horaires
-          <input aria-label="Horaires" maxLength={80} value={value.time} onChange={(e) => set({ time: e.target.value })} placeholder="Ex. 9 h – 12 h" className={inputCls} /></label>
+        {kind === "JOURNEE_JEU"
+          ? <div className="sm:col-span-2"><SlotsEditor value={value.time} onChange={(v) => set({ time: v })} /></div>
+          : <label className="block text-sm font-bold text-ink">🕒 Horaires
+          <input aria-label="Horaires" maxLength={80} value={value.time} onChange={(e) => set({ time: e.target.value })} placeholder="Ex. 9 h – 12 h" className={inputCls} /></label>}
         <label className="block text-sm font-bold text-ink">📍 Lieu
           <input aria-label="Lieu" maxLength={120} value={value.place} onChange={(e) => set({ place: e.target.value })} placeholder="Ex. Courts couverts, Houdan" className={inputCls} /></label>
       </div>
@@ -305,6 +307,40 @@ export function AnimationForm({ value, onChange, title, onTitle, note, onNote, t
       <div className="text-sm font-bold text-ink">✍️ {tournoi ? "Où et jusqu'à quand s'inscrire ?" : "Où s'inscrire ?"}
         <button type="button" className="mb-1 mt-1 block rounded-full border-2 border-line bg-white px-2.5 py-1 text-xs font-bold text-ink hover:border-ink" onClick={() => set({ signup: SIGNUP_ONLINE })}>🌐 Sur le site internet du club</button>
         <input aria-label="Inscriptions" maxLength={160} value={value.signup} onChange={(e) => set({ signup: e.target.value })} placeholder="Ex. À l'accueil du club, avant le 20 octobre" className={inputCls} />
+      </div>
+    </div>
+  );
+}
+
+// Journée jeu et matchs : plusieurs créneaux (tranche d'âge + début + fin), gardés dans « time » une ligne par créneau : « 3/6 ans : 9 h – 10 h 30 »
+type Slot = { who: string; from: string; to: string };
+const SLOT_RE = /^(.*?)\s:\s(.*?)\s[–-]\s(.*)$/;
+const slotsOf = (t: string): Slot[] => t.split("\n").filter((l) => l.trim()).map((l) => { const m = SLOT_RE.exec(l); return m ? { who: m[1], from: m[2], to: m[3] } : { who: l, from: "", to: "" }; });
+const slotText = (s: Slot[]) => s.filter((x) => x.who.trim() || x.from.trim() || x.to.trim()).map((x) => (x.from || x.to ? `${x.who.trim()} : ${x.from.trim()} – ${x.to.trim()}` : x.who.trim())).join("\n");
+const SLOT_MODEL: Slot[] = [["3/6 ans", "9 h", "10 h 30"], ["7/10 ans", "10 h 30", "12 h"], ["11/12 ans", "13 h", "14 h 30"], ["13/14 ans", "14 h 30", "16 h"], ["15/16 ans", "16 h", "17 h 30"], ["17/18 ans", "17 h 30", "19 h"]].map(([who, from, to]) => ({ who, from, to }));
+export function SlotsEditor({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [rows, setRows] = useState<Slot[]>(() => { const r = slotsOf(value); return r.length ? r : [{ who: "", from: "", to: "" }]; });
+  const push = (r: Slot[]) => { setRows(r); onChange(slotText(r).slice(0, 600)); };
+  const edit = (i: number, p: Partial<Slot>) => push(rows.map((r, j) => (j === i ? { ...r, ...p } : r)));
+  return (
+    <div>
+      <p className="m-0 mb-1.5 text-sm font-bold text-ink">🕒 Les créneaux de la journée <small className="font-normal text-muted">(un par tranche d'âge)</small></p>
+      <div className="grid gap-2">
+        {rows.map((r, i) => (
+          <div key={i} className="grid grid-cols-[1fr_auto] items-end gap-2 sm:grid-cols-[1.4fr_1fr_1fr_auto]">
+            <label className="col-span-2 block text-xs font-bold text-ink sm:col-span-1">Tranche d'âge
+              <input aria-label={`Tranche d'âge ${i + 1}`} maxLength={40} value={r.who} onChange={(e) => edit(i, { who: e.target.value })} placeholder="Ex. 7/10 ans" className={inputCls} /></label>
+            <label className="block text-xs font-bold text-ink">De
+              <input aria-label={`Début ${i + 1}`} maxLength={12} value={r.from} onChange={(e) => edit(i, { from: e.target.value })} placeholder="10 h 30" className={inputCls} /></label>
+            <label className="block text-xs font-bold text-ink">À
+              <input aria-label={`Fin ${i + 1}`} maxLength={12} value={r.to} onChange={(e) => edit(i, { to: e.target.value })} placeholder="12 h" className={inputCls} /></label>
+            <button type="button" aria-label={`Retirer le créneau ${i + 1}`} className="mb-1 rounded border-2 border-line bg-white px-2 py-1.5 text-sm hover:border-ink" onClick={() => push(rows.filter((_, j) => j !== i))}>✕</button>
+          </div>
+        ))}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button type="button" className="rounded-full border-2 border-line bg-white px-3 py-1.5 text-xs font-bold text-ink hover:border-ink" onClick={() => push([...rows, { who: "", from: "", to: "" }].slice(0, 12))}>＋ Ajouter un créneau</button>
+        <button type="button" className="rounded-full border-2 border-line bg-white px-3 py-1.5 text-xs font-bold text-ink hover:border-ink" onClick={() => { if (!slotText(rows) || window.confirm("Remplacer les créneaux par le modèle (3/6 ans à 17/18 ans) ?")) push(SLOT_MODEL); }}>📋 Modèle : 3/6 ans → 17/18 ans</button>
       </div>
     </div>
   );
