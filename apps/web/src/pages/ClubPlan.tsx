@@ -978,7 +978,7 @@ function saveBlob(blob: Blob, name: string) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
-const POSTER_KINDS = ["TOURNOI", "ANIMATION", "STAGE_ENFANTS", "STAGE_ADULTES", "FETE", "FETE_ECOLE", "JUMELAGE"];
+const POSTER_KINDS = ["TOURNOI", "ANIMATION", "STAGE_ENFANTS", "STAGE_ADULTES", "FETE", "FETE_ECOLE", "JUMELAGE", "JOURNEE_JEU"];
 const hasPoster = (e: ClubEvent) => !!(e.time || e.place || e.signup || e.audience || e.bring || (e.formulas ?? []).length);
 
 // ───────────── Menu d'un jour : on coche ce qui s'y passe (plusieurs choix possibles) ─────────────
@@ -1104,7 +1104,7 @@ function DayMenu({ ask, endInit, day, events, counts, crew, onPeople, onClose, o
   };
   const FAMILIES: { name: string; icon: string; color: string; kinds: string[] }[] = [
     { name: "Compétition", icon: "", color: "#D35400", kinds: ["TOURNOI", "EQUIPES"] },
-    { name: "Animation", icon: "", color: "#8E44AD", kinds: ["ANIMATION", "FETE", "JUMELAGE"] },
+    { name: "Animation", icon: "", color: "#8E44AD", kinds: ["ANIMATION", "JOURNEE_JEU", "FETE", "JUMELAGE"] },
     { name: "Stages", icon: "", color: "#27AE60", kinds: ["STAGE_ENFANTS", "STAGE_ADULTES"] },
     { name: "Maintenance des installations", icon: "", color: "#A04000", kinds: ["BULLE_MONTAGE_TB", "BULLE_DEMONTAGE_TB", "BULLE_MONTAGE_QUICK", "BULLE_DEMONTAGE_QUICK", "MAINT_BULLE_TB", "MAINT_BULLE_QUICK", "TERRE_BATTUE"] },
     { name: "Événement pédagogique", icon: "", color: "#2C3E50", kinds: ["FETE_ECOLE", "INSCRIPTIONS", "DEBUT_COURS", "FIN_COURS"] },
