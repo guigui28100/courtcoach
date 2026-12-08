@@ -88,7 +88,7 @@ function EventPosterElegant({ e, format, showWho, fmt, partners, bg = "", light 
   if (ti?.bas && ti?.haut && !lede.text.replace(/\u00a0/g, " ").includes(`${ti.bas} à ${ti.haut}`)) rows.push({ icon: "📊", title: "Classements acceptés", text: `de ${ti.bas} à ${ti.haut}` });
   if (e.audience && e.kind !== "EQUIPES" && !lede.covers.audience) rows.push({ icon: tour ? "🏷️" : "👥", title: tour && TOURNOI_COLOR[tourBase(e.audience)] ? "Catégorie" : "Pour qui ?", text: tidy(e.audience.replace(" · ", " – ")) });
   if (e.place && tour && !lede.covers.surface) rows.push({ icon: "🎾", title: "Surface", text: tidy(e.place) });
-  if (e.time) rows.push({ icon: "🕒", title: tour ? "Les matchs" : "Horaires", text: e.time.includes("\n") ? e.time.split("\n").map((l) => tidy(l)).filter(Boolean).join("\n") : tidy(e.time) });
+  if (e.time) rows.push({ icon: "🕒", title: tour ? "Les matchs" : e.kind === "JOURNEE_JEU" ? "Programme de la journée" : "Horaires", text: e.time.includes("\n") ? e.time.split("\n").map((l) => tidy(l)).filter(Boolean).join("\n") : tidy(e.time) });
   if (e.signup && tour) rows.push({ icon: "🏆", title: "La finale", text: tidy(e.signup) });
   if (e.kind === "EQUIPES" && e.courts?.length) rows.push({ icon: "🏟️", title: "Terrains", text: courtsText(e.courts) });
   if (e.place && !tour && e.kind !== "EQUIPES") rows.push({ icon: "📍", title: "Où ?", text: tidy(e.place) });

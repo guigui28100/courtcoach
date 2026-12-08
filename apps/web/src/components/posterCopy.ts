@@ -136,6 +136,7 @@ function ledeRaw(e: ClubEvent): { text: string; covers: { audience: boolean; typ
       if (aud) { covers.audience = true; return { text: `Une animation pour ${low(aud)}.`, covers }; }
       return { text: "Une animation ouverte à tous.", covers };
     case "JUMELAGE": return { text: "Une rencontre amicale entre clubs jumelés.", covers };
+    case "JOURNEE_JEU": return { text: "Une journée de jeu et de matchs, avec un créneau pour chaque tranche d'âge.", covers };
     case "FETE": return { text: "Venez fêter ça ensemble !", covers };
     case "FETE_ECOLE": return { text: "Les enfants de l'école de tennis, leurs parents et leurs entraîneurs se retrouvent pour la fête.", covers };
     case "INSCRIPTIONS": return { text: "Venez rencontrer les entraîneurs et vous inscrire pour la nouvelle saison.", covers };
