@@ -42,7 +42,7 @@ export function EventPosterClassic({ e, format, showWho, fmt, partners, bg = "",
   const kd = kindOf(e.kind); const acc = accentOf(e);
   const tiName = tourInfo(e);
   const name = (tiName ? `${tiName.type === "TMC" ? "TMC" : "Tournoi open"} ${tiName.who}`.trim() : e.kind === "EQUIPES" && !e.title ? (vetTitle(e.teams) ? vetTitle(e.teams)!.full : "Match par équipes") : titleOf(e)).toUpperCase(); // tournoi : le type et le public en titre, les classements dans leur carte
-  const formulas = (e.formulas ?? []).filter((f) => f.label || f.price || f.priceMember);
+  const formulas = (e.kind === "FETE_ECOLE" ? [] : e.formulas ?? []).filter((f) => f.label || f.price || f.priceMember);
   const twoPrices = formulas.some((f) => f.priceMember && f.price);
   const tour = e.kind === "TOURNOI"; // tournoi : lieu = surface, horaires = matchs jour par jour, inscriptions = finale
   // Le texte est REFORMULÉ (posterCopy) : une phrase d'accroche sous le titre, puis seulement les cartes qui apportent une information de plus
