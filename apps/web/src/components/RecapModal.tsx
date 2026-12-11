@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { addDays, ClubEvent, mondayOf, opponentOf, TEAM_CATS, titleOf } from "../clubPlan";
 import { usePartnerLogos } from "../sponsors";
 import { emptyRecap, matchSentence, photoFromFile, RECAP_SIZES, RecapData, RecapFormat, RecapMatch, RecapPoster, catPlain, teamPlain } from "./RecapPoster";
+import { splitNames } from "./TeamBoardPoster";
 
 const field = "w-full rounded-xl border-2 border-line bg-white px-3 py-2 text-sm font-normal";
 const Pill = ({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) => (
@@ -42,11 +43,17 @@ const recapAccess: PhotoAccess<Saved> = {
   remap: (s, f) => ({ ...s, d: { ...s.d, photos: s.d.photos.map(f), matches: s.d.matches.map((x) => (x.photo ? { ...x, photo: f(x.photo) } : x)) } }),
   prune: (s) => { const k = s.d.photos.map((p) => !!p); return { ...s, d: { ...s.d, photos: s.d.photos.filter((_, i) => k[i]), focus: s.d.focus?.filter((_, i) => k[i]), zoom: s.d.zoom?.filter((_, i) => k[i]), matches: s.d.matches.map((x) => (x.photo ? x : { ...x, photo: undefined, focus: undefined })) } }; },
 };
-// Un réglage de texte par rencontre : l'équipe, son numéro, la phrase, le score et « victoire / défaite »
-const matchFmtItems = (n: number): FmtItem[] => Array.from({ length: n }, (_, i) => [
-  { key: `dt-${i}`, label: `Rencontre ${i + 1} : date`, edit: true }, { key: `eq-${i}`, label: `Rencontre ${i + 1} : équipe`, edit: true }, { key: `nu-${i}`, label: `Rencontre ${i + 1} : numéro`, edit: true },
-  { key: `ph-${i}`, label: `Rencontre ${i + 1} : phrase`, edit: true }, { key: `sc-${i}`, label: `Rencontre ${i + 1} : score`, edit: true }, { key: `rs-${i}`, label: `Rencontre ${i + 1} : victoire / défaite`, edit: true },
-]).flat();
+// Affiche « résultat » d'un match par équipes : chaque texte se réécrit en le touchant
+const teamFmtItems = (names: number, others: number, hasCap: boolean): FmtItem[] => [
+  { key: "entete", label: "Nom du club (haut)", edit: true }, { key: "type", label: "« Match par équipes »", edit: true }, { key: "surtitre", label: "Titre en haut", edit: true },
+  { key: "titre", label: "Catégorie (ex. +45 ans dames)", edit: true }, { key: "equipe", label: "Numéro d'équipe", edit: true },
+  { key: "medaille", label: "Médaille : gros mot (4e, VICTOIRE…)", edit: true }, { key: "medaille2", label: "Médaille : petit mot", edit: true },
+  { key: "nom1", label: "Tableau : notre club", edit: true }, { key: "s1", label: "Tableau : notre score", edit: true }, { key: "nom2", label: "Tableau : club adverse", edit: true }, { key: "s2", label: "Tableau : score adverse", edit: true },
+  { key: "date", label: "Tableau : date", edit: true }, { key: "bandeau", label: "Bandeau vert : titre", edit: true }, { key: "bandeau2", label: "Bandeau vert : petite phrase", edit: true },
+  ...Array.from({ length: others }, (_, i) => ({ key: `ot-${i}`, label: `Autre rencontre ${i + 1}`, edit: true })), ...(others ? [{ key: "autres", label: "Titre « Aussi ce week-end »", edit: true }] : []),
+  { key: "merci", label: "« Merci à toute l'équipe »", edit: true }, ...(hasCap ? [{ key: "cap", label: "Capitaine", edit: true }] : []), ...Array.from({ length: names }, (_, i) => ({ key: `nm-${i}`, label: `Pastille ${i + 1}`, edit: true })),
+  { key: "bravo", label: "Petite phrase de fin", edit: true }, { key: "partenaires", label: "Mot « partenaires »" }, { key: "tout", label: "Tous les textes", sizeOnly: true },
+];
 const FORMATS: StudioFormat[] = [{ id: "CARRE", label: "⬜ Carré", ...RECAP_SIZES.CARRE }, { id: "PORTRAIT", label: "📱 Portrait 4:5", ...RECAP_SIZES.PORTRAIT }];
 
 // Affiche de bilan dans le studio commun. Elle se sauvegarde toute seule en ligne (photos comprises) et se rouvre toute seule à la prochaine visite du même événement.
@@ -200,6 +207,28 @@ export function RecapModal({ e, events, onClose }: { e: ClubEvent; events: ClubE
           })}
           {d.matches.length < 8 && <button type="button" className="btn-outline justify-self-start" onClick={() => set({ matches: [...d.matches, { team: "", opponent: "", us: "", them: "", date: e.startDate }] })}>＋ Ajouter une rencontre</button>}
         </div>
+        {d.matches.filter((x) => x.team || x.opponent.trim() || x.us.trim() || x.them.trim()).length > 1 && (
+          <div className="mt-3 rounded-xl border border-line bg-[#fbf8f2] p-2">
+            <p className="m-0 mb-1 text-sm font-bold text-ink">⭐ Rencontre mise en avant sur l'affiche</p>
+            <div className="flex flex-wrap gap-2">{d.matches.map((x, i) => (x.team || x.opponent.trim() || x.us.trim() || x.them.trim()) ? <Pill key={i} on={(d.main ?? d.matches.findIndex((o) => o.us.trim() && o.them.trim())) === i || (d.main === undefined && i === 0 && d.matches.findIndex((o) => o.us.trim() && o.them.trim()) < 0)} onClick={() => set({ main: i })}>{x.team ? teamPlain(x.team) : `Rencontre ${i + 1}`}</Pill> : null)}</div>
+            <p className="m-0 mt-1 text-xs text-muted">Les autres rencontres s'écrivent en petit en bas de l'affiche.</p>
+          </div>)}
+        <div className="mt-3 grid gap-2 rounded-xl border border-line bg-[#fbf8f2] p-2">
+          <p className="m-0 text-sm font-bold text-ink">🏅 Médaille et bandeau <span className="font-normal text-muted">(facultatifs)</span></p>
+          <label className="text-sm font-bold text-ink">Classement de la poule <span className="font-normal text-muted">(ex. « 4e de la poule » : sans rien, la médaille dit Victoire ou Défaite)</span>
+            <input aria-label="Classement de la poule" className={`${field} mt-1`} maxLength={30} placeholder="4e de la poule" value={d.rank ?? ""} onChange={(x) => set({ rank: x.target.value })} /></label>
+          <label className="text-sm font-bold text-ink">Bandeau vert : titre <span className="font-normal text-muted">(ex. « Maintien en Division Excellence »)</span>
+            <input aria-label="Titre du bandeau" className={`${field} mt-1`} maxLength={50} placeholder="Maintien en Division Excellence" value={d.banner ?? ""} onChange={(x) => set({ banner: x.target.value })} /></label>
+          <label className="text-sm font-bold text-ink">Bandeau : petite phrase <span className="font-normal text-muted">(facultatif)</span>
+            <input aria-label="Petite phrase du bandeau" className={`${field} mt-1`} maxLength={70} placeholder="Nos joueuses terminent 4es de leur poule" value={d.bannerSub ?? ""} onChange={(x) => set({ bannerSub: x.target.value })} /></label>
+        </div>
+        <div className="mt-3 grid gap-2 rounded-xl border border-line bg-[#fbf8f2] p-2">
+          <p className="m-0 text-sm font-bold text-ink">🙏 Remerciements <span className="font-normal text-muted">(prénoms seulement)</span></p>
+          <label className="text-sm font-bold text-ink">Capitaine
+            <input aria-label="Capitaine" className={`${field} mt-1`} maxLength={30} placeholder="Séverine" value={d.captain ?? ""} onChange={(x) => set({ captain: x.target.value })} /></label>
+          <label className="text-sm font-bold text-ink">Les joueuses / joueurs <span className="font-normal text-muted">(séparés par des virgules)</span>
+            <textarea aria-label="Prénoms des joueurs" rows={2} maxLength={300} className={`${field} mt-1`} placeholder="Christine, Charlène, Julie, Virginie…" value={d.names ?? ""} onChange={(x) => set({ names: x.target.value })} /></label>
+        </div>
       </div>
     ) : e.kind !== "TOURNOI" ? null : (
     <div className="rounded-2xl border-2 border-line bg-white p-3">
@@ -216,7 +245,7 @@ export function RecapModal({ e, events, onClose }: { e: ClubEvent; events: ClubE
       </div>
     </div>
     )}
-    <label className="text-sm font-bold text-ink">{lite ? "Texte de l'affiche" : "Un mot de remerciement"} <span className="font-normal text-muted">({lite ? "déroulement, remerciements…" : "facultatif"})</span>
+    <label className="text-sm font-bold text-ink">{lite ? "Texte de l'affiche" : teamsMode ? "Petite phrase de fin" : "Un mot de remerciement"} <span className="font-normal text-muted">({lite ? "déroulement, remerciements…" : "facultatif"})</span>
       <textarea aria-label="Mot de remerciement" rows={lite ? 6 : 4} maxLength={lite ? 1500 : 1000} className={`${field} mt-1`} value={d.message} onChange={(x) => set({ message: x.target.value })} /></label>
   </>);
   const poster = (extra: object = {}) => <RecapPoster e={e} format={format} data={dated} partners={withPartners ? logos : []} bg={bg} fmt={rfmt} {...extra} />;
@@ -225,8 +254,9 @@ export function RecapModal({ e, events, onClose }: { e: ClubEvent; events: ClubE
       title={`📸 Bilan : ${titleOf(e)}`} subtitle={draftId ? "enregistré en ligne" : "pas encore enregistré"} onClose={() => { void auto.flush().finally(onClose); }}
       formats={FORMATS} format={format} onFormat={(f) => setFormat(f as RecapFormat)}
       content={content} bg={bg} onBg={setBg}
+      look={teamsMode ? <p className="m-0 mb-3 rounded-md bg-[#eef3fb] p-3 text-sm text-ink">🎾 Cette affiche a son propre décor : <b>terre battue</b> (séniors, vétérans) ou <b>court dur bleu</b> (jeunes). Le choix de fond ci-dessous ne s'applique pas à elle.</p> : undefined}
       partners={{ count: logos.length, on: withPartners, onChange: setWithPartners, label: "🤝 Remercier les partenaires" }}
-      fmt={{ items: teamsMode ? [...recapFmtItems.filter((x) => x.key !== "tout"), ...matchFmtItems(d.matches.length), ...recapFmtItems.filter((x) => x.key === "tout")] : recapFmtItems, value: rfmt, onChange: setRfmt, selected: rsel, onSelect: setRsel }}
+      fmt={{ items: teamsMode ? teamFmtItems(splitNames(d.names).length, Math.max(0, d.matches.filter((x) => x.team || x.opponent.trim() || x.us.trim() || x.them.trim()).length - 1), !!(d.captain ?? "").trim()) : recapFmtItems, value: rfmt, onChange: setRfmt, selected: rsel, onSelect: setRsel }}
       preview={({ pick }) => poster({ onPick: pick, onPanMatch: (i: number, x: number, y: number) => setD((o) => ({ ...o, matches: o.matches.map((mm, j) => (j === i ? { ...mm, focus: [x, y] as [number, number] } : mm)) })), onPan: (i: number, x: number, y: number) => setD((o) => { const f = [...(o.focus ?? [])]; while (f.length < o.photos.length) f.push([50, 50]); f[i] = [x, y]; return { ...o, focus: f }; }) })}
       printNode={poster()}
       fileBase={(f) => `bilan-${slug(e)}-${e.startDate}-${f.toLowerCase()}`}
