@@ -1,4 +1,5 @@
 import { AnecdoteBox, useAnec } from "./Anecdote";
+import { TmcBoardPoster, TmcData } from "./TmcBoardPoster";
 import { Backdrop } from "./PosterBackdrop";
 import { Fmts, FmtStyle, pickFmt, txt } from "./posterFmt";
 import { catPlain, glue, teamParts, teamPlain } from "./posterCopy";
@@ -8,13 +9,14 @@ import { ClubEvent, fmtDay, kindOf, teamCat, titleOf } from "../clubPlan";
 import { accentOf } from "./EventPoster";
 import { NoBreak } from "./NoBreak";
 import { fullRange } from "./ClubPoster";
+import { TeamBoardPoster } from "./TeamBoardPoster";
 
 // Affiche de BILAN d'un événement (après le tournoi, le match par équipes, l'animation) pour les réseaux sociaux : photos, résultats, déroulement.
 // Tout est fabriqué dans le navigateur et RIEN n'est enregistré : les photos et les noms restent dans la fenêtre ouverte.
 export type RecapFormat = "CARRE" | "PORTRAIT";
 export const RECAP_SIZES: Record<RecapFormat, { w: number; h: number }> = { CARRE: { w: 1080, h: 1080 }, PORTRAIT: { w: 1080, h: 1350 } };
 export interface RecapMatch { team: string; opponent: string; us: string; them: string; photo?: string; focus?: [number, number]; zoom?: number; size?: number; date?: string } // zoom : photo agrandie DANS son cadre (1 à 3) ; size : taille du cadre (0,6 à 1,6) // team = « sen-m#1 » (catégorie + numéro d'équipe)
-export interface RecapData { headline: string; photos: string[]; focus?: [number, number][]; zoom?: number[]; results: { what: string; result: string }[]; matches: RecapMatch[]; message: string }
+export interface RecapData { headline: string; photos: string[]; focus?: [number, number][]; zoom?: number[]; results: { what: string; result: string }[]; matches: RecapMatch[]; message: string; main?: number; rank?: string; banner?: string; bannerSub?: string; captain?: string; names?: string; tmc?: TmcData } // match par équipes : main = rencontre mise en avant, rank = « 4e de la poule » (médaille), banner = bandeau de conclusion, captain / names = remerciements
 
 export { teamPlain, catPlain };
 // « TC Houdan bat TC Guyancourt » / « TC Houdan perd contre TC Guyancourt » / « TC Houdan fait match nul contre TC Guyancourt »
@@ -47,7 +49,11 @@ export async function photoFromFile(file: File): Promise<string> {
 // Photos par rangée selon leur nombre : la taille de chaque photo s'adapte (1 grande, 2 côte à côte, 3 = 1 + 2, 5 = 2 + 3…)
 export const PHOTO_ROWS: Record<number, number[]> = { 1: [1], 2: [2], 3: [1, 2], 4: [2, 2], 5: [2, 3], 6: [3, 3], 7: [3, 4], 8: [4, 4] };
 
-export function RecapPoster({ e, format, data, partners, bg = "", fmt, onPick, onPan, onPanMatch }: { e: ClubEvent; format: RecapFormat; data: RecapData; partners?: string[]; bg?: string; fmt?: Fmts; onPick?: (key: string) => void; onPan?: (i: number, x: number, y: number) => void; onPanMatch?: (i: number, x: number, y: number) => void }) {
+type RecapProps = { e: ClubEvent; format: RecapFormat; data: RecapData; partners?: string[]; bg?: string; fmt?: Fmts; onPick?: (key: string) => void; onPan?: (i: number, x: number, y: number) => void; onPanMatch?: (i: number, x: number, y: number) => void };
+// Match par équipes : affiche « résultat » (tableau de score, médaille, remerciements) ; tout le reste : l'affiche de bilan habituelle
+export function RecapPoster(props: RecapProps) { return props.e.kind === "EQUIPES" ? <TeamBoardPoster {...props} /> : props.e.kind === "TOURNOI" && props.data.tmc ? <TmcBoardPoster {...props} /> : <RecapPosterBase {...props} />; }
+
+function RecapPosterBase({ e, format, data, partners, bg = "", fmt, onPick, onPan, onPanMatch }: { e: ClubEvent; format: RecapFormat; data: RecapData; partners?: string[]; bg?: string; fmt?: Fmts; onPick?: (key: string) => void; onPan?: (i: number, x: number, y: number) => void; onPanMatch?: (i: number, x: number, y: number) => void }) {
   const { w, h } = RECAP_SIZES[format]; const sq = format === "CARRE";
   const kd = kindOf(e.kind); const acc = accentOf(e);
   const teamsMode = e.kind === "EQUIPES";
