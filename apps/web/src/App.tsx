@@ -24,6 +24,7 @@ const Privacy = named(() => import("./pages/Static"), "Privacy");
 const Authorization = named(() => import("./pages/Static"), "Authorization");
 const Bulletin = lazy(() => import("./pages/Bulletin"));
 const PlanningProfsPage = lazy(() => import("./pages/PlanningProfs"));
+const StagePage = lazy(() => import("./pages/Stage"));
 const TournoiPage = lazy(() => import("./pages/Tournoi"));
 const TournamentReportPrint = lazy(() => import("./pages/TournamentReportPrint"));
 const TrainerPreview = lazy(() => import("./pages/TrainerPreview"));
@@ -66,6 +67,7 @@ export default function App() {
         <Route path="/coach/centre/:id/bilan-tournoi/:rid" element={<Guard roles={["COACH"]}><TournamentReportPrint /></Guard>} />
         <Route path="/coach/centre/:id/bulletin/:season/:t" element={<Guard roles={["COACH", "TRAINER"]}><Bulletin /></Guard>} />
         <Route path="/coach/adultes/apercu-prof" element={<Guard roles={["COACH"]}><ProfSpace preview /></Guard>} />
+        <Route path="/coach/stage" element={<Guard roles={["COACH"]}><StagePage /></Guard>} />
         <Route path="/coach/planning-profs" element={<Guard roles={["COACH"]}><PlanningProfsPage /></Guard>} />
         <Route path="/match-direct" element={<Guard roles={["COACH", "TRAINER", "GUARDIAN"]}><MatchLivePage /></Guard>} />
         <Route path="/progression" element={<Guard roles={["COACH", "TRAINER"]}><ProgressionPage /></Guard>} />
