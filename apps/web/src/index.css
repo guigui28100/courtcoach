@@ -736,3 +736,52 @@ html[data-mode="light"] .prog-w, html[data-mode="light"] .prog-mobile { color: v
 
 /* Studio d'affiche : boutons « outline » plus discrets (il y en a beaucoup dans les formulaires) */
 .studio-root .btn-outline { padding: .4rem .75rem; font-size: .7rem; }
+
+/* Feuilles de présence d'un stage (page Stage) */
+.stg-page *{box-sizing:border-box}
+.stg-page{width:210mm;height:296mm;overflow:hidden;padding:9mm 10mm 7mm;page-break-after:always;position:relative;display:flex;flex-direction:column;background:#fff}
+.stg-page:last-child{page-break-after:auto}
+.stg-page .top{display:flex;align-items:center;gap:6mm;background:var(--c);color:#fff;padding:5mm 6mm;border-radius:3mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.stg-page .logo{width:20mm;height:20mm;border-radius:50%;background:#f6f0e2;display:flex;align-items:center;justify-content:center;flex-shrink:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.stg-page .logo i{display:block;width:84%;height:84%;background:#0d1426;-webkit-mask:url(/logo-tch.png) center/contain no-repeat;mask:url(/logo-tch.png) center/contain no-repeat}
+.stg-page .top h1{margin:0;font-size:22pt;line-height:1.05;font-weight:800}
+.stg-page .top .sub{font-size:10pt;letter-spacing:.14em;font-weight:700;opacity:.9;margin-bottom:1mm}
+.stg-page .day{margin-left:auto;text-align:right}
+.stg-page .day b{display:block;font-size:20pt;font-weight:800;line-height:1}
+.stg-page .day span{font-size:11pt;font-weight:600}
+.stg-page .info{display:flex;gap:4mm;margin:4mm 0 3mm;align-items:stretch}
+.stg-page .box{border:1.2px solid #0d1426;border-radius:2mm;padding:2mm 3mm;font-size:10.5pt;flex:1;display:flex;flex-direction:column;justify-content:center;min-height:15mm;white-space:nowrap}
+.stg-page .box small{font-size:7.5pt;letter-spacing:.1em;font-weight:700;color:#444}
+.stg-page .box b{font-size:15pt;line-height:1.15}
+.stg-page .line{display:block;border-bottom:1.2px solid #0d1426;height:7mm}
+.stg-page .how ul{margin:1mm 0 0;padding-left:4.5mm}
+.stg-page .how li{margin:0 0 .6mm;line-height:1.3}
+.stg-page .how b{font-weight:800}
+.stg-page .how{text-wrap:pretty;font-size:9.5pt;background:#f3efe4;border-radius:2mm;padding:2mm 3mm;margin-bottom:3mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.stg-page table{width:100%;border-collapse:collapse;table-layout:fixed}
+.stg-page th small{color:#fff}
+.stg-page th{white-space:nowrap;background:#0d1426;color:#fff;font-size:9pt;font-weight:700;padding:2mm 1.5mm;text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.stg-page th.c,.stg-page td.c{text-align:center}
+.stg-page td{white-space:nowrap;border:1px solid #9aa0ad;height:10.6mm;padding:0 1.8mm;font-size:11pt;vertical-align:middle;overflow:hidden}
+.stg-page td.n{font-size:9pt;color:#555;text-align:center}
+.stg-page .nm{line-height:1.15}
+.stg-page small{font-size:7.5pt;color:#444}
+.stg-page .nm b{font-size:11pt;font-weight:800}
+.stg-page .nm span{font-size:10.5pt}
+.stg-page .tag{display:inline-block;margin-top:.6mm;line-height:1.2;font-size:7.5pt;font-weight:800;background:#f08a1c;color:#fff;padding:.6mm 1.8mm;border-radius:1mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.stg-page .tel{font-size:9.5pt}
+.stg-page .rem{font-size:9pt}
+.stg-page .cb{display:inline-flex;align-items:center;justify-content:center;width:7.5mm;height:7.5mm;border:1.6px solid #0d1426;border-radius:1.2mm;background:#fff;font-style:normal;font-weight:800;font-size:5.2mm;line-height:1;color:#14663a}
+.stg-page .cb.on{background:#dff3e6;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.stg-page .off{background:repeating-linear-gradient(135deg,#e6e6e6 0 2px,#f6f6f6 2px 5px);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.stg-page tr.half td{height:13.5mm}
+.stg-page tr.half td.nm{background:#fff4e4;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.stg-page tr.blank td{height:10mm}
+.stg-page .tot{display:flex;gap:6mm;margin-top:3mm;font-size:11pt;font-weight:700;align-items:center}
+.stg-page .tot em{font-style:normal;display:inline-block;min-width:20mm;text-align:center;border-bottom:1.5px solid #0d1426;font-size:13pt;padding:0 2mm}
+.stg-page .foot{margin-top:auto;font-size:8.5pt;color:#444;display:flex;justify-content:space-between;padding-top:2mm}
+.stg-page.adult td{height:9.4mm}
+.stg-page.adult tr.blank td{height:9mm}
+.stg-page.adult .cb{width:6.8mm;height:6.8mm}
+.stg-page tr.grp td{color:#fff;font-weight:800;font-size:10.5pt;height:7.5mm;letter-spacing:.04em;border:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.stg-page tr.grp span{font-weight:600}
