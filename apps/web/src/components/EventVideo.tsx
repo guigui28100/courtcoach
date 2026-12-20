@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ClubEvent, colorOf, fmtRange, kindOf, opponentOf, titleOf, venueOf } from "../clubPlan";
+import { ClubEvent, colorOf, fmtRange, kindOf, opponentOf, teamLabel, titleOf, venueOf } from "../clubPlan";
 import { courtGeometry } from "./CourtLines";
 import { photoFromFile } from "./RecapPoster";
 
@@ -17,6 +17,7 @@ interface VData {
   mode: Mode; title: string; kicker: string; dateText: string; hook: string; hookSub: string;
   infos: { k: string; v: string }[]; cta: string; ctaSub: string;
   club: string; us: string; them: string; names: string; thanks: string;
+  venue: string; winner: string; winnerRank: string; finalScore: string; finalist: string; teamName: string;
 }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -34,12 +35,27 @@ function defaults(e: ClubEvent): VData {
   const k = kindOf(e.kind);
   const h = HOOKS[e.kind] ?? ["Rendez-vous\nau club !", "Tennis Club Houdan"];
   const clean = (s?: string) => (s ?? "").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 2).join(" · ");
-  const infos: { k: string; v: string }[] = [{ k: "QUAND", v: cap(fmtRange(e.startDate, e.endDate)) }];
-  if (clean(e.time)) infos.push({ k: "HORAIRES", v: clean(e.time) });
-  if (e.place && e.kind !== "EQUIPES") infos.push({ k: "OÙ", v: e.place });
-  if (e.audience && e.kind !== "EQUIPES" && e.kind !== "TOURNOI") infos.push({ k: "POUR QUI", v: e.audience });
-  const f = e.formulas?.[0];
-  if (f && (f.price || f.priceMember)) infos.push({ k: "TARIF", v: `${f.label ? f.label + " · " : ""}${f.price || f.priceMember}` });
+  const when = cap(fmtRange(e.startDate, e.endDate));
+  const infos: { k: string; v: string }[] = [{ k: "QUAND", v: when }];
+  const courts = e.courts.length ? (e.courts.length === 1 ? `Court ${e.courts[0]}` : `Courts ${e.courts.join(", ")}`) : "";
+  const venue = venueOf(e) === "home" ? "À domicile" : venueOf(e) === "away" ? "En déplacement" : "";
+  if (e.kind === "EQUIPES") {
+    if (clean(e.time)) infos.push({ k: "HEURE", v: clean(e.time) });
+    if (opponentOf(e)) infos.push({ k: "CONTRE", v: opponentOf(e) });
+    if (venue || courts) infos.push({ k: "OÙ", v: [venue, venue === "À domicile" ? courts : ""].filter(Boolean).join(" · ") });
+  } else if (e.kind === "TOURNOI") {
+    if (e.audience) infos.push({ k: "CATÉGORIE", v: e.audience.replace(/^(Jeunes|Messieurs \(adultes\)|Dames \(adultes\)) · /, "") });
+    if (e.place) infos.push({ k: "SURFACE", v: e.place });
+    if (clean(e.time)) infos.push({ k: "MATCHS", v: clean(e.time) });
+    if (e.signup) infos.push({ k: "FINALE", v: e.signup.split("\n")[0].trim() });
+    const f = e.formulas?.[0]; if (f && (f.price || f.priceMember)) infos.push({ k: "INSCRIPTION", v: [f.priceMember && `Adhérent ${f.priceMember}`, f.price && `Non adhérent ${f.price}`].filter(Boolean).join(" · ") });
+  } else {
+    if (clean(e.time)) infos.push({ k: "HORAIRES", v: clean(e.time) });
+    if (e.place) infos.push({ k: "OÙ", v: e.place });
+    if (e.audience) infos.push({ k: "POUR QUI", v: e.audience });
+    const f = e.formulas?.[0];
+    if (f && (f.price || f.priceMember)) infos.push({ k: "TARIF", v: `${f.label ? f.label + " · " : ""}${f.price || f.priceMember}` });
+  }
   const past = e.endDate < new Date().toISOString().slice(0, 10);
   return {
     mode: past ? "resultat" : "annonce",
@@ -47,7 +63,8 @@ function defaults(e: ClubEvent): VData {
     dateText: cap(fmtRange(e.startDate, e.endDate)).toUpperCase(),
     hook: h[0], hookSub: h[1], infos,
     cta: "Venez nombreux !", ctaSub: (e.signup ?? "").split("\n")[0].trim(),
-    club: opponentOf(e), us: "", them: "", names: "", thanks: "Merci pour votre engagement.",
+    club: opponentOf(e), us: "", them: "", names: "", thanks: e.kind === "TOURNOI" ? "Merci à tous les participants." : "Merci pour votre engagement.",
+    venue, winner: "", winnerRank: "", finalScore: "", finalist: "", teamName: e.kind === "EQUIPES" ? e.teams.map(teamLabel).join(" + ") : "",
   };
 }
 
@@ -89,13 +106,16 @@ function cover(c: Ctx, img: HTMLImageElement, x: number, y: number, w: number, h
 }
 
 interface Scene { kind: string; d: number }
-function scenesOf(v: VData, hasPhoto: boolean): Scene[] {
+function scenesOf(v: VData, hasPhoto: boolean, kind: string): Scene[] {
   if (v.mode === "annonce") return [{ kind: "intro", d: 6 }, { kind: "hook", d: 5.5 }, ...(v.infos.length ? [{ kind: "infos", d: 6 }] : []), { kind: "cta", d: 4.5 }, { kind: "end", d: 4 }];
   const names = v.names.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
-  return [{ kind: "intro", d: 6 }, ...(hasPhoto ? [{ kind: "photo", d: 6 }] : []), ...(v.us && v.them ? [{ kind: "score", d: 6 }] : []), ...(names.length ? [{ kind: "names", d: 5 + names.length * 0.4 }] : []), { kind: "merci", d: 4.5 }, { kind: "end", d: 4 }];
+  const bravo = names.length ? [{ kind: "names", d: 5 + names.length * 0.4 }] : [];
+  if (kind === "TOURNOI") return [{ kind: "intro", d: 6 }, ...(v.winner ? [{ kind: "winner", d: 7 }] : []), ...(hasPhoto ? [{ kind: "photo", d: 6 }] : []), ...bravo, { kind: "merci", d: 4.5 }, { kind: "end", d: 4 }];
+  if (kind === "EQUIPES") return [{ kind: "intro", d: 6 }, ...(hasPhoto ? [{ kind: "photo", d: 6 }] : []), ...(v.us && v.them ? [{ kind: "score", d: 6 }] : []), ...bravo, { kind: "merci", d: 4.5 }, { kind: "end", d: 4 }];
+  return [{ kind: "intro", d: 6 }, ...(hasPhoto ? [{ kind: "photo", d: 6 }] : []), ...bravo, { kind: "merci", d: 4.5 }, { kind: "end", d: 4 }];
 }
 
-function frame(c: Ctx, t: number, v: VData, a: Assets, color: string, scenes: Scene[], total: number) {
+function frame(c: Ctx, t: number, v: VData, a: Assets, color: string, scenes: Scene[], total: number, kindTag = "") {
   let acc = 0, idx = 0; for (let i = 0; i < scenes.length; i++) { if (t < acc + scenes[i].d) { idx = i; break; } acc += scenes[i].d; idx = i; }
   const sc = scenes[idx], u = Math.max(0, t - acc), d = sc.d;
   // fond
@@ -141,11 +161,11 @@ function frame(c: Ctx, t: number, v: VData, a: Assets, color: string, scenes: Sc
       if (v.ctaSub) wrap(c, v.ctaSub, 50, 860).slice(0, 3).forEach((l, i) => text(c, l, W / 2, CY + 260 + i * 62, { px: 50, color: GOLD, alpha: ease((u - 2) / 0.6), maxW: 880, shadow: false }));
       break; }
     case "photo": {
-      text(c, "L'ÉQUIPE", W / 2, CY - 470, { px: 50, color: GOLD, spacing: 20, alpha: ease(u / 0.6) });
+      text(c, kindTag === "TOURNOI" ? "LE TOURNOI" : kindTag === "EQUIPES" ? "L'ÉQUIPE" : "EN IMAGES", W / 2, CY - 470, { px: 50, color: GOLD, spacing: 20, alpha: ease(u / 0.6) });
       const k = u / d, pp = popf((u - 0.2) / 0.7); c.save(); c.translate(W / 2, CY - 100); c.rotate((-3 + 2 * k) * Math.PI / 180); c.scale(pp, pp);
       const pw = 920, ph = 620; c.shadowColor = "rgba(0,0,0,.6)"; c.shadowBlur = 80; c.fillStyle = "#fff"; c.fillRect(-pw / 2 - 12, -ph / 2 - 12, pw + 24, ph + 24); c.shadowBlur = 0;
       if (a.photo) cover(c, a.photo, -pw / 2, -ph / 2, pw, ph, 1.04 + 0.14 * k); c.restore();
-      text(c, v.title, W / 2, CY + 340, { px: 76, skew: true, alpha: ease((u - 1.2) / 0.6), maxW: 940 }); break; }
+      text(c, kindTag === "EQUIPES" && v.teamName ? v.teamName : v.title, W / 2, CY + 340, { px: 76, skew: true, alpha: ease((u - 1.2) / 0.6), maxW: 940 }); break; }
     case "score": {
       text(c, "LE RÉSULTAT", W / 2, CY - 440, { px: 52, color: GOLD, spacing: 22, alpha: ease(u / 0.5) });
       text(c, "TC HOUDAN", W / 2, CY - 300, { px: 84, alpha: ease((u - 0.5) / 0.5) });
@@ -154,11 +174,21 @@ function frame(c: Ctx, t: number, v: VData, a: Assets, color: string, scenes: Sc
       text(c, "–", W / 2, CY - 10, { px: 150, alpha: ease((u - 1.8) / 0.4) });
       c.save(); c.translate(W / 2 + 230, CY); c.scale(sl, sl); text(c, v.them, 0, 0, { px: 320, color: "#c9ced9", skew: true, maxW: 320 }); c.restore();
       text(c, v.club || "ADVERSAIRE", W / 2, CY + 260, { px: 84, color: "#c9ced9", alpha: ease((u - 0.9) / 0.5) });
+      if (v.venue) text(c, v.venue.toUpperCase(), W / 2, CY + 345, { px: 40, color: GOLD, spacing: 12, alpha: ease((u - 1.2) / 0.5), shadow: false });
       const us = parseInt(v.us, 10), them = parseInt(v.them, 10), win = us > them, lose = us < them; const label = win ? "VICTOIRE" : lose ? "DÉFAITE" : "MATCH NUL";
       const p = popf((u - 3.2) / 0.5); if (p > 0) { c.save(); c.translate(W / 2, CY + 450); c.rotate(-4 * Math.PI / 180); c.scale(p, p); const px = 84; setFont(c, px, 14); const w = c.measureText(label).width + 140; c.shadowColor = "rgba(0,0,0,.5)"; c.shadowBlur = 40; c.fillStyle = win ? "#1f8a4c" : lose ? "#b42318" : "#6b7280"; c.fillRect(-w / 2, -70, w, 140); c.shadowBlur = 0; c.fillStyle = WHITE; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(label, 0, 0); c.restore(); }
       break; }
+    case "winner": {
+      text(c, "LE VAINQUEUR", W / 2, CY - 470, { px: 56, color: GOLD, spacing: 24, alpha: ease(u / 0.5) });
+      if (v.title) text(c, v.title, W / 2, CY - 370, { px: 44, color: "#c9ced9", alpha: ease((u - 0.2) / 0.5), maxW: 900, shadow: false });
+      c.save(); c.translate(W / 2, CY - 160); const s0 = popf((u - 0.6) / 0.6); c.scale(s0, s0); c.shadowColor = GOLD; c.shadowBlur = 50; c.fillStyle = GOLD; c.beginPath(); c.moveTo(-150, -110); c.lineTo(150, -110); c.lineTo(110, 40); c.quadraticCurveTo(0, 130, -110, 40); c.closePath(); c.fill(); c.fillRect(-18, 40, 36, 70); c.fillRect(-100, 110, 200, 34); c.shadowBlur = 0; c.fillStyle = "#fff6cf"; c.font = '900 110px "DM Sans", sans-serif'; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("★", 0, -30); c.restore();
+      text(c, v.winner, W / 2, CY + 120, { px: 150, skew: true, glitch: Math.max(0, 1 - (u - 1.2) / 0.4), alpha: ease((u - 1.2) / 0.3), maxW: 940 });
+      if (v.winnerRank) text(c, v.winnerRank, W / 2, CY + 240, { px: 56, color: LIME, alpha: ease((u - 2) / 0.5), maxW: 800 });
+      if (v.finalScore) text(c, v.finalScore, W / 2, CY + 360, { px: 100, alpha: ease((u - 2.6) / 0.5), maxW: 900 });
+      if (v.finalist) text(c, `Finaliste : ${v.finalist}`, W / 2, CY + 470, { px: 56, color: "#c9ced9", alpha: ease((u - 3.2) / 0.5), maxW: 900, shadow: false });
+      break; }
     case "names": {
-      text(c, "BRAVO À TOUS", W / 2, CY - 120 - names.length * 90, { px: 80, color: LIME, skew: true, alpha: ease(u / 0.5), maxW: 900 });
+      text(c, kindTag === "EQUIPES" ? "BRAVO À L'ÉQUIPE" : "BRAVO À TOUS", W / 2, CY - 120 - names.length * 90, { px: 80, color: LIME, skew: true, alpha: ease(u / 0.5), maxW: 900 });
       const rh = names.length > 5 ? 130 : 160, top = CY - (names.length * rh) / 2 + 40;
       c.save(); c.fillStyle = "#0c1a3d"; c.strokeStyle = GOLD; c.lineWidth = 4; rrect(c, 90, top, 900, names.length * rh, 4); c.fill(); c.stroke(); c.restore();
       names.forEach((n, i) => { const at = 0.8 + i * 0.4, pp = ease((u - at) / 0.4); c.save(); c.globalAlpha = pp; c.translate((1 - pp) * 120, 0); if (i) { c.fillStyle = GOLD + "44"; c.fillRect(100, top + i * rh, 880, 2); } c.fillStyle = LIME; c.fillRect(90, top + i * rh, 18, rh); c.textAlign = "left"; c.textBaseline = "middle"; const px = fit(c, n.toUpperCase(), 92, 780); c.fillStyle = WHITE; c.fillText(n.toUpperCase(), 140, top + i * rh + rh / 2); c.restore(); });
@@ -192,7 +222,7 @@ export function EventVideo({ e, onClose }: { e: ClubEvent; onClose: () => void }
   const raf = useRef(0);
   const color = colorOf(e);
   const hasPhoto = !!photo;
-  const scenes = useMemo(() => scenesOf(v, hasPhoto), [v, hasPhoto]);
+  const scenes = useMemo(() => scenesOf(v, hasPhoto, e.kind), [v, hasPhoto, e.kind]);
   const total = scenes.reduce((s, x) => s + x.d, 0) + 0.8;
   const sup = typeof MediaRecorder !== "undefined" && typeof HTMLCanvasElement !== "undefined" && !!HTMLCanvasElement.prototype.captureStream;
   const set = <K extends keyof VData>(k: K, val: VData[K]) => setV((s) => ({ ...s, [k]: val }));
@@ -214,7 +244,7 @@ export function EventVideo({ e, onClose }: { e: ClubEvent; onClose: () => void }
   useEffect(() => () => { if (out) URL.revokeObjectURL(out.url); }, [out]);
   useEffect(() => { const k = (ev: KeyboardEvent) => { if (ev.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
 
-  const draw = (t: number) => { const c = cv.current?.getContext("2d"); if (!c) return; frame(c, t, v, assets.current, color, scenes, total); };
+  const draw = (t: number) => { const c = cv.current?.getContext("2d"); if (!c) return; frame(c, t, v, assets.current, color, scenes, total, e.kind); };
   useEffect(() => { if (state === "idle" || state === "done") draw(Math.min(2.5, total)); }, [v, scenes, state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = (record: boolean) => {
@@ -262,15 +292,29 @@ export function EventVideo({ e, onClose }: { e: ClubEvent; onClose: () => void }
             <label className={lab}>Appel final<input className={inp} value={v.cta} maxLength={60} onChange={(x) => set("cta", x.target.value)} /></label>
             <label className={lab}>Où s'inscrire (facultatif)<input className={inp} value={v.ctaSub} maxLength={120} onChange={(x) => set("ctaSub", x.target.value)} /></label>
           </>) : (<>
-            <div className="grid grid-cols-[1fr_1fr] gap-2">
-              <label className={lab}>Score de Houdan<input className={inp} inputMode="numeric" value={v.us} maxLength={3} onChange={(x) => set("us", x.target.value.replace(/\D/g, ""))} /></label>
-              <label className={lab}>Score de l'adversaire<input className={inp} inputMode="numeric" value={v.them} maxLength={3} onChange={(x) => set("them", x.target.value.replace(/\D/g, ""))} /></label>
-            </div>
-            <label className={lab}>Club ou adversaire<input className={inp} value={v.club} maxLength={50} onChange={(x) => set("club", x.target.value)} /></label>
-            <label className={lab}>Prénoms à féliciter (séparés par des virgules)<input className={inp} value={v.names} maxLength={160} placeholder="Alexandre, Jean Pierre, Vivien" onChange={(x) => set("names", x.target.value)} /></label>
+            {e.kind === "TOURNOI" ? (<>
+              <label className={lab}>Vainqueur (prénom)<input className={inp} value={v.winner} maxLength={40} placeholder="Prénom" onChange={(x) => set("winner", x.target.value)} /></label>
+              <label className={lab}>Son classement (facultatif)<input className={inp} value={v.winnerRank} maxLength={30} placeholder="30/1" onChange={(x) => set("winnerRank", x.target.value)} /></label>
+              <label className={lab}>Score de la finale (facultatif)<input className={inp} value={v.finalScore} maxLength={40} placeholder="6/3 6/4" onChange={(x) => set("finalScore", x.target.value)} /></label>
+              <label className={lab}>Finaliste (prénom, facultatif)<input className={inp} value={v.finalist} maxLength={40} onChange={(x) => set("finalist", x.target.value)} /></label>
+              <label className={lab}>Bravo aussi à (demi-finalistes, participants… prénoms séparés par des virgules)<input className={inp} value={v.names} maxLength={160} onChange={(x) => set("names", x.target.value)} /></label>
+            </>) : e.kind === "EQUIPES" ? (<>
+              <div className="grid grid-cols-[1fr_1fr] gap-2">
+                <label className={lab}>Score de Houdan<input className={inp} inputMode="numeric" value={v.us} maxLength={3} onChange={(x) => set("us", x.target.value.replace(/\D/g, ""))} /></label>
+                <label className={lab}>Score de l'adversaire<input className={inp} inputMode="numeric" value={v.them} maxLength={3} onChange={(x) => set("them", x.target.value.replace(/\D/g, ""))} /></label>
+              </div>
+              <label className={lab}>Club rencontré<input className={inp} value={v.club} maxLength={50} onChange={(x) => set("club", x.target.value)} /></label>
+              <div className="flex gap-2" role="group" aria-label="Où s'est joué le match">
+                {["À domicile", "En déplacement"].map((o) => <button key={o} type="button" aria-pressed={v.venue === o} className={`btn-outline flex-1 ${v.venue === o ? "!bg-ink !text-white" : ""}`} onClick={() => set("venue", v.venue === o ? "" : o)}>{o}</button>)}
+              </div>
+              <label className={lab}>Équipe (écrite sous la photo)<input className={inp} value={v.teamName} maxLength={60} onChange={(x) => set("teamName", x.target.value)} /></label>
+              <label className={lab}>Joueurs de la rencontre (prénoms séparés par des virgules)<input className={inp} value={v.names} maxLength={160} placeholder="Alexandre, Jean Pierre, Vivien" onChange={(x) => set("names", x.target.value)} /></label>
+            </>) : (
+              <label className={lab}>Bravo à (prénoms séparés par des virgules, facultatif)<input className={inp} value={v.names} maxLength={160} onChange={(x) => set("names", x.target.value)} /></label>
+            )}
             <label className={lab}>Mot de fin<input className={inp} value={v.thanks} maxLength={60} onChange={(x) => set("thanks", x.target.value)} /></label>
             <div>
-              <span className={lab}>Photo de l'équipe (facultatif)</span>
+              <span className={lab}>{e.kind === "TOURNOI" ? "Photo (le vainqueur, la remise des prix…)" : e.kind === "EQUIPES" ? "Photo de l'équipe" : "Photo"} (facultatif)</span>
               <label className="btn-outline mt-1 inline-block cursor-pointer">{photo ? "Changer la photo" : "Choisir une photo"}<input type="file" accept="image/*" hidden onChange={async (x) => { const f = x.target.files?.[0]; if (f) setPhoto(await photoFromFile(f)); }} /></label>
               {photo && <button type="button" className="btn-outline ml-2" onClick={() => setPhoto("")}>Retirer</button>}
             </div>
