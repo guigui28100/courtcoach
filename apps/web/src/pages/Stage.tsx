@@ -43,10 +43,11 @@ export default function StagePage() {
     up((s) => ({ ...s, people: [...s.people, { id: "x" + Date.now(), type, nom, pre: "", age: null, niv: "", cl: "", tel: "", prix: null, slot, days: { [day]: part }, extra: true }] }));
   };
   const removePerson = (p: StagePerson) => {
-    if (!window.confirm(`Retirer ${[p.pre, p.nom].filter(Boolean).join(" ")} de la liste ?\nTout ce qui a été noté pour cette personne (présences, paiement, remarques) sera effacé.`)) return;
+    if (!window.confirm(`Retirer ${[p.pre, p.nom].filter(Boolean).join(" ")} pour le ${dLong(day)} seulement ?\nLes présences et remarques de CE jour seront effacées. Les autres jours ne changent pas.`)) return;
     up((s) => {
-      const keep = <T,>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== p.id && !k.startsWith(p.id + "|")));
-      return { ...s, people: s.people.filter((x) => x.id !== p.id), pres: keep(s.pres) as Record<string, 1>, paid: keep(s.paid) as Record<string, 1>, notes: keep(s.notes) };
+      const keep = <T,>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith(`${p.id}|${day}`)));
+      const people = s.people.map((x) => { if (x.id !== p.id) return x; const days = { ...x.days }; delete days[day]; return { ...x, days }; }).filter((x) => Object.keys(x.days).length > 0);
+      return { ...s, people, pres: keep(s.pres) as Record<string, 1>, notes: keep(s.notes) };
     });
   };
   const slots = useMemo(() => Array.from(new Set(S.people.filter((p) => p.type === "adult").map((p) => p.slot))).sort(), [S.people]);
@@ -139,7 +140,7 @@ function Row({ p, d, S, toggle, up, slots, onRemove }: { onRemove: (p: StagePers
         <select className="rounded-sm border border-line bg-white p-1" value={p.slot} onChange={(e) => { const v = e.target.value; up((s) => ({ ...s, people: s.people.map((x) => (x.id === p.id ? { ...x, slot: v } : x)) })); }}>{slots.map((x) => <option key={x}>{x}</option>)}</select></label>}
       <div className="mt-2 flex items-center gap-2">
       <input className="w-full rounded-sm border border-line bg-white p-2 text-sm" placeholder="Remarques (retard, départ anticipé…)" aria-label={`Remarques pour ${p.nom}`} value={S.notes[`${p.id}|${d}`] || ""} onChange={(e) => { const v = e.target.value; up((s) => ({ ...s, notes: { ...s.notes, [`${p.id}|${d}`]: v } })); }} />
-      <button type="button" className="btn-outline shrink-0 whitespace-nowrap text-sm" onClick={() => onRemove(p)} aria-label={`Retirer ${p.nom} de la liste`}>Retirer</button>
+      <button type="button" className="btn-outline shrink-0 whitespace-nowrap text-sm" onClick={() => onRemove(p)} aria-label={`Retirer ${p.nom} de ce jour`}>Retirer ce jour</button>
       </div>
     </div>
   );
