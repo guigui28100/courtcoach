@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import { Page, PageHead } from "../components/ui";
 import { PrintHost } from "../components/ProgressionViews";
-import { parseStageXlsx, StagePerson } from "../stage/stageParse";
+import { applyLegacyState, parseClickable, parseStageXlsx, StagePerson } from "../stage/stageParse";
 
 // Présence d'un stage : tout reste dans CE navigateur (aucune donnée envoyée sur Internet).
 type St = { people: StagePerson[]; days: string[]; title: string; pres: Record<string, 1>; paid: Record<string, 1>; notes: Record<string, string>; t: number };
@@ -33,6 +33,21 @@ export default function StagePage() {
       const r = await parseStageXlsx(await f.arrayBuffer());
       if (!r.people.length) { setMsg("Aucune inscription « Validée » trouvée dans ce fichier."); return; }
       up(() => ({ ...EMPTY, people: r.people, days: r.days, title: r.title })); setDay(r.days[0] || ""); setMsg(`✔ ${r.people.length} personnes importées.`);
+    } catch (e) { setMsg(e instanceof Error ? e.message : "Fichier illisible."); }
+  };
+  // Reprise du fichier « cliquable » (.html) et, si tu l'as, de sa sauvegarde (.json) : on peut choisir les deux d'un coup.
+  const importClickable = async (files: FileList | null) => {
+    if (!files || !files.length) return; setMsg("Lecture du fichier…");
+    try {
+      const list = Array.from(files);
+      const html = list.find((f) => /\.html?$/i.test(f.name)), json = list.find((f) => /\.json$/i.test(f.name));
+      if (!html) { setMsg("Choisis aussi le fichier .html du stage (avec la sauvegarde .json si tu en as une)."); return; }
+      const r = parseClickable(await html.text());
+      let state = r.state;
+      if (json) { try { state = JSON.parse(await json.text()); } catch { setMsg("La sauvegarde .json n'est pas lisible."); return; } }
+      const x = applyLegacyState(r.people, r.dayMap, state);
+      up(() => ({ ...EMPTY, people: x.people, days: r.days, title: r.title, pres: x.pres, paid: x.paid, notes: x.notes }));
+      setDay(r.days[0] || ""); setMsg(`✔ ${x.people.length} personnes reprises avec leurs présences, paiements et remarques.`);
     } catch (e) { setMsg(e instanceof Error ? e.message : "Fichier illisible."); }
   };
   const L = useMemo(() => S.people.filter((p) => p.type === type && p.days[day]), [S.people, type, day]);
@@ -70,6 +85,7 @@ export default function StagePage() {
             <h2 className="font-serif text-xl">Importer les inscriptions</h2>
             <p className="mt-1 text-sm text-muted">Choisis le fichier Excel (.xlsx) exporté de ta plateforme d'inscriptions. Seules les inscriptions « Validée » sont reprises.</p>
             <label className="btn-clay mt-3 inline-block cursor-pointer">Choisir le fichier Excel<input type="file" accept=".xlsx" hidden onChange={(e) => importFile(e.target.files?.[0])} /></label>
+            <label className="btn-outline mt-3 ml-2 inline-block cursor-pointer">Reprendre le fichier cliquable (.html + .json)<input type="file" accept=".html,.htm,.json" multiple hidden onChange={(e) => { importClickable(e.target.files); e.target.value = ""; }} /></label>
             {msg && <p className="mt-3 text-sm" role="status">{msg}</p>}
           </div>
         ) : (
@@ -98,6 +114,7 @@ export default function StagePage() {
               <span className="text-xs text-muted">Dans la fenêtre d'impression, choisis « Enregistrer en PDF » ou ton imprimante.</span>
             </div>
             <div className="mt-3 flex flex-wrap gap-2 text-sm">
+              <label className="btn-outline cursor-pointer">Reprendre le fichier cliquable<input type="file" accept=".html,.htm,.json" multiple hidden onChange={(e) => { importClickable(e.target.files); e.target.value = ""; }} /></label>
               <label className="btn-outline cursor-pointer">Importer un autre fichier<input type="file" accept=".xlsx" hidden onChange={(e) => importFile(e.target.files?.[0])} /></label>
               <button className="btn-outline" onClick={() => { if (window.confirm("Tout effacer (inscriptions, présences, paiements, remarques) ?")) { up(() => EMPTY); try { localStorage.removeItem(KEY); } catch { /* ignore */ } setDay(""); } }}>Tout effacer</button>
               {msg && <span role="status" className="self-center text-muted">{msg}</span>}

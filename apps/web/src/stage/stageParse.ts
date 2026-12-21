@@ -113,3 +113,66 @@ export async function parseStageXlsx(buf: ArrayBuffer): Promise<StageImport> {
   });
   return { people, days, title };
 }
+
+// ---- Reprise du fichier « cliquable » (.html) et de sa sauvegarde (.json) : tout reste dans le navigateur ----
+const MONTHS_FR = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const DAYS_FR = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+// Lit une valeur JSON écrite dans le fichier sous la forme « const NOM=…; ».
+function readLiteral(text: string, name: string): unknown {
+  const i = text.indexOf(`const ${name}=`);
+  if (i < 0) return null;
+  let p = i + name.length + 7;
+  const open = text[p];
+  if (open !== "[" && open !== "{") return null;
+  let depth = 0, inStr = false;
+  for (let q = p; q < text.length; q++) {
+    const ch = text[q];
+    if (inStr) { if (ch === "\\") q++; else if (ch === '"') inStr = false; continue; }
+    if (ch === '"') inStr = true;
+    else if (ch === "[" || ch === "{") depth++;
+    else if (ch === "]" || ch === "}") { depth--; if (depth === 0) { try { return JSON.parse(text.slice(p, q + 1)); } catch { return null; } } }
+  }
+  return null;
+}
+export type ClickableImport = StageImport & { dayMap: Record<string, string>; state: unknown };
+export function parseClickable(text: string): ClickableImport {
+  const data = (readLiteral(text, "DATA0") ?? readLiteral(text, "DATA")) as StagePerson[] | null;
+  if (!Array.isArray(data) || !data.length) throw new Error("Ce fichier ne contient pas la liste des inscrits : choisis le fichier .html du stage.");
+  const dn = (readLiteral(text, "DN") as Record<string, string> | null) || {};
+  const now = new Date().getFullYear();
+  const dayMap: Record<string, string> = {};
+  for (const [k, label] of Object.entries(dn)) {
+    const m = String(label).toLowerCase().match(/^(\S+)\s+(\d+)\s+(\S+)/);
+    if (!m) continue;
+    const wd = DAYS_FR.indexOf(m[1]), mo = MONTHS_FR.indexOf(m[3]), d = Number(m[2]);
+    if (mo < 0) continue;
+    const year = [now, now + 1, now - 1].find((y) => new Date(y, mo, d).getDay() === wd) ?? now;
+    dayMap[k] = `${year}-${String(mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  }
+  if (!Object.keys(dayMap).length) throw new Error("Les jours du stage n'ont pas été trouvés dans ce fichier.");
+  const people = data.map((p) => {
+    const days: Record<string, DayPart> = {};
+    for (const [k, v] of Object.entries(p.days || {})) if (dayMap[k]) days[dayMap[k]] = v === "PM" ? "PM" : "J";
+    return { id: String(p.id), type: p.type === "adult" ? "adult" : "child", nom: String(p.nom || ""), pre: String(p.pre || ""), age: p.age ?? null, niv: p.niv || "", cl: p.cl || "", tel: p.tel || "", prix: p.prix ?? null, slot: p.slot || "", days } as StagePerson;
+  });
+  const title = (text.match(/<title>([^<]*)<\/title>/)?.[1] || "Stage").trim();
+  return { people, days: Object.values(dayMap).sort(), title, dayMap, state: readLiteral(text, "INIT") };
+}
+type Legacy = { pres?: Record<string, unknown>; paid?: Record<string, unknown>; notes?: Record<string, unknown>; rmd?: Record<string, unknown>; extra?: { id: string; type: string; day: string; slot?: string; nom: string; part?: string }[] };
+// Applique ce qui était coché / écrit dans le fichier cliquable (jours « 21 » → dates complètes).
+export function applyLegacyState(people: StagePerson[], dayMap: Record<string, string>, raw: unknown) {
+  const s = (raw || {}) as Legacy;
+  const key = (k: string) => { const a = k.split("|"); if (a.length >= 2 && dayMap[a[1]]) a[1] = dayMap[a[1]]; return a.join("|"); };
+  const pres: Record<string, 1> = {}, paid: Record<string, 1> = {}, notes: Record<string, string> = {};
+  for (const [k, v] of Object.entries(s.pres || {})) if (v) pres[key(k)] = 1;
+  for (const [k, v] of Object.entries(s.paid || {})) if (v) paid[k] = 1;
+  for (const [k, v] of Object.entries(s.notes || {})) if (typeof v === "string" && v.trim()) notes[key(k)] = v;
+  let list = people.map((p) => ({ ...p, days: { ...p.days } }));
+  for (const k of Object.keys(s.rmd || {})) { const [id, d] = k.split("|"); const iso = dayMap[d]; if (iso) list.forEach((p) => { if (p.id === id) delete p.days[iso]; }); }
+  for (const e of s.extra || []) {
+    const iso = dayMap[e.day]; if (!iso || !e.nom) continue;
+    list.push({ id: String(e.id), type: e.type === "adult" ? "adult" : "child", nom: String(e.nom), pre: "", age: null, niv: "", cl: "", tel: "", prix: null, slot: e.slot || "", days: { [iso]: e.part === "PM" ? "PM" : "J" }, extra: true });
+  }
+  list = list.filter((p) => Object.keys(p.days).length > 0);
+  return { people: list, pres, paid, notes };
+}
