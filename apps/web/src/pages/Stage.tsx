@@ -35,12 +35,27 @@ export default function StagePage() {
       up(() => ({ ...EMPTY, people: r.people, days: r.days, title: r.title })); setDay(r.days[0] || ""); setMsg(`✔ ${r.people.length} personnes importées.`);
     } catch (e) { setMsg(e instanceof Error ? e.message : "Fichier illisible."); }
   };
+  // Sauvegarde complète (un seul fichier) à envoyer sur un autre appareil, par exemple le téléphone.
+  const saveBackup = () => {
+    const blob = new Blob([JSON.stringify({ app: "cc-stage", v: 1, state: S })], { type: "application/json" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+    a.download = `presences-stage-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    setMsg("✔ Sauvegarde téléchargée : envoie-la sur ton téléphone, puis « Reprendre une sauvegarde » là-bas.");
+  };
   // Reprise du fichier « cliquable » (.html) et, si tu l'as, de sa sauvegarde (.json) : on peut choisir les deux d'un coup.
   const importClickable = async (files: FileList | null) => {
     if (!files || !files.length) return; setMsg("Lecture du fichier…");
     try {
       const list = Array.from(files);
       const html = list.find((f) => /\.html?$/i.test(f.name)), json = list.find((f) => /\.json$/i.test(f.name));
+      if (!html && json) {
+        let o: { app?: string; state?: St } | null = null;
+        try { o = JSON.parse(await json.text()); } catch { /* ignore */ }
+        if (o && o.app === "cc-stage" && o.state && Array.isArray(o.state.people)) {
+          const st = o.state; up(() => ({ ...EMPTY, ...st })); setDay(st.days?.[0] || ""); setMsg(`✔ Sauvegarde reprise : ${st.people.length} personnes avec leurs présences, paiements et remarques.`); return;
+        }
+      }
       if (!html) { setMsg("Choisis aussi le fichier .html du stage (avec la sauvegarde .json si tu en as une)."); return; }
       const r = parseClickable(await html.text());
       let state = r.state;
@@ -85,7 +100,7 @@ export default function StagePage() {
             <h2 className="font-serif text-xl">Importer les inscriptions</h2>
             <p className="mt-1 text-sm text-muted">Choisis le fichier Excel (.xlsx) exporté de ta plateforme d'inscriptions. Seules les inscriptions « Validée » sont reprises.</p>
             <label className="btn-clay mt-3 inline-block cursor-pointer">Choisir le fichier Excel<input type="file" accept=".xlsx" hidden onChange={(e) => importFile(e.target.files?.[0])} /></label>
-            <label className="btn-outline mt-3 ml-2 inline-block cursor-pointer">Reprendre le fichier cliquable (.html + .json)<input type="file" accept=".html,.htm,.json" multiple hidden onChange={(e) => { importClickable(e.target.files); e.target.value = ""; }} /></label>
+            <label className="btn-outline mt-3 ml-2 inline-block cursor-pointer">Reprendre une sauvegarde ou le fichier cliquable<input type="file" accept=".html,.htm,.json,application/json,text/html" multiple hidden onChange={(e) => { importClickable(e.target.files); e.target.value = ""; }} /></label>
             {msg && <p className="mt-3 text-sm" role="status">{msg}</p>}
           </div>
         ) : (
@@ -114,7 +129,8 @@ export default function StagePage() {
               <span className="text-xs text-muted">Dans la fenêtre d'impression, choisis « Enregistrer en PDF » ou ton imprimante.</span>
             </div>
             <div className="mt-3 flex flex-wrap gap-2 text-sm">
-              <label className="btn-outline cursor-pointer">Reprendre le fichier cliquable<input type="file" accept=".html,.htm,.json" multiple hidden onChange={(e) => { importClickable(e.target.files); e.target.value = ""; }} /></label>
+              <button className="btn-clay" onClick={saveBackup}>💾 Télécharger une sauvegarde</button>
+              <label className="btn-outline cursor-pointer">Reprendre une sauvegarde<input type="file" accept=".html,.htm,.json" multiple hidden onChange={(e) => { importClickable(e.target.files); e.target.value = ""; }} /></label>
               <label className="btn-outline cursor-pointer">Importer un autre fichier<input type="file" accept=".xlsx" hidden onChange={(e) => importFile(e.target.files?.[0])} /></label>
               <button className="btn-outline" onClick={() => { if (window.confirm("Tout effacer (inscriptions, présences, paiements, remarques) ?")) { up(() => EMPTY); try { localStorage.removeItem(KEY); } catch { /* ignore */ } setDay(""); } }}>Tout effacer</button>
               {msg && <span role="status" className="self-center text-muted">{msg}</span>}
