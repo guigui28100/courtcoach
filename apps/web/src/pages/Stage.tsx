@@ -42,6 +42,13 @@ export default function StagePage() {
     let part: "J" | "PM" = "J"; if (type === "child" && !window.confirm("Présent toute la journée ?\nOK = journée · Annuler = après-midi seulement")) part = "PM";
     up((s) => ({ ...s, people: [...s.people, { id: "x" + Date.now(), type, nom, pre: "", age: null, niv: "", cl: "", tel: "", prix: null, slot, days: { [day]: part }, extra: true }] }));
   };
+  const removePerson = (p: StagePerson) => {
+    if (!window.confirm(`Retirer ${[p.pre, p.nom].filter(Boolean).join(" ")} de la liste ?\nTout ce qui a été noté pour cette personne (présences, paiement, remarques) sera effacé.`)) return;
+    up((s) => {
+      const keep = <T,>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== p.id && !k.startsWith(p.id + "|")));
+      return { ...s, people: s.people.filter((x) => x.id !== p.id), pres: keep(s.pres) as Record<string, 1>, paid: keep(s.paid) as Record<string, 1>, notes: keep(s.notes) };
+    });
+  };
   const slots = useMemo(() => Array.from(new Set(S.people.filter((p) => p.type === "adult").map((p) => p.slot))).sort(), [S.people]);
 
   const generate = (w: "child" | "adult" | "all") => {
@@ -75,10 +82,10 @@ export default function StagePage() {
             <Summary S={S} L={L} type={type} d={day} />
             <div className="mt-3 space-y-3">
               {type === "child"
-                ? [...L].sort((a, b) => Number(a.days[day] !== "J") - Number(b.days[day] !== "J") || a.nom.localeCompare(b.nom)).map((p) => <Row key={p.id} p={p} d={day} S={S} toggle={toggle} up={up} />)
+                ? [...L].sort((a, b) => Number(a.days[day] !== "J") - Number(b.days[day] !== "J") || a.nom.localeCompare(b.nom)).map((p) => <Row key={p.id} p={p} d={day} S={S} toggle={toggle} up={up} onRemove={removePerson} />)
                 : slots.map((s, i) => { const G = L.filter((p) => p.slot === s).sort((a, b) => a.nom.localeCompare(b.nom)); return (
                   <div key={s}><div className="mb-2 flex justify-between rounded-sm px-3 py-2 font-semibold text-white" style={{ background: SLOT_COL[i % 4] }}><span>Créneau {s || "—"}</span><span>{G.filter((p) => S.pres[kk(p, day, "p")]).length} / {G.length}</span></div>
-                    <div className="space-y-3">{G.map((p) => <Row key={p.id} p={p} d={day} S={S} toggle={toggle} up={up} />)}</div>
+                    <div className="space-y-3">{G.map((p) => <Row key={p.id} p={p} d={day} S={S} toggle={toggle} up={up} slots={slots} onRemove={removePerson} />)}</div>
                     <button className="btn-outline mt-2 w-full" onClick={() => addOnSite(s)}>＋ Ajouter un adulte à ce créneau</button></div>); })}
               {type === "child" && <button className="btn-outline w-full" onClick={() => addOnSite("")}>＋ Ajouter un enfant sur place</button>}
             </div>
@@ -115,7 +122,7 @@ const Btn = ({ on, off, k, o, children, toggle }: { on: boolean; off?: boolean; 
   <button disabled={off} onClick={() => toggle(o, k)} aria-pressed={on} className={`flex min-w-[104px] flex-1 items-center justify-center gap-2 rounded-sm border-2 px-2 py-3 font-semibold ${off ? "cursor-not-allowed border-line bg-sand text-stone" : on ? "border-[#1f7a45] bg-[#1f7a45] text-white" : "border-ink bg-white"}`}>
       <span className={`inline-flex h-6 w-6 items-center justify-center rounded-sm border-2 text-sm ${on ? "border-white bg-white text-[#1f7a45]" : "border-current"}`}>{on ? "✓" : ""}</span>{children}</button>);
 
-function Row({ p, d, S, toggle, up, slots }: { slots?: string[]; p: StagePerson; d: string; S: St; toggle: (o: "pres" | "paid", k: string) => void; up: (f: (s: St) => St) => void }) {
+function Row({ p, d, S, toggle, up, slots, onRemove }: { onRemove: (p: StagePerson) => void; slots?: string[]; p: StagePerson; d: string; S: St; toggle: (o: "pres" | "paid", k: string) => void; up: (f: (s: St) => St) => void }) {
   const half = p.days[d] === "PM";
   return (
     <div className={`rounded-sm border p-3 ${half ? "border-champagne bg-champagne-soft" : "border-line bg-white"}`}>
@@ -130,7 +137,10 @@ function Row({ p, d, S, toggle, up, slots }: { slots?: string[]; p: StagePerson;
       </div>
       {p.type === "adult" && slots && slots.length > 1 && <label className="mt-2 flex items-center gap-2 text-sm text-muted">Créneau :
         <select className="rounded-sm border border-line bg-white p-1" value={p.slot} onChange={(e) => { const v = e.target.value; up((s) => ({ ...s, people: s.people.map((x) => (x.id === p.id ? { ...x, slot: v } : x)) })); }}>{slots.map((x) => <option key={x}>{x}</option>)}</select></label>}
-      <input className="mt-2 w-full rounded-sm border border-line bg-white p-2 text-sm" placeholder="Remarques (retard, départ anticipé…)" aria-label={`Remarques pour ${p.nom}`} value={S.notes[`${p.id}|${d}`] || ""} onChange={(e) => { const v = e.target.value; up((s) => ({ ...s, notes: { ...s.notes, [`${p.id}|${d}`]: v } })); }} />
+      <div className="mt-2 flex items-center gap-2">
+      <input className="w-full rounded-sm border border-line bg-white p-2 text-sm" placeholder="Remarques (retard, départ anticipé…)" aria-label={`Remarques pour ${p.nom}`} value={S.notes[`${p.id}|${d}`] || ""} onChange={(e) => { const v = e.target.value; up((s) => ({ ...s, notes: { ...s.notes, [`${p.id}|${d}`]: v } })); }} />
+      <button type="button" className="btn-outline shrink-0 whitespace-nowrap text-sm" onClick={() => onRemove(p)} aria-label={`Retirer ${p.nom} de la liste`}>Retirer</button>
+      </div>
     </div>
   );
 }
