@@ -56,12 +56,13 @@ const ICONS: Record<string, string> = {
 };
 const Icon = ({ name }: { name: string }) => <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[name]} /></svg>;
 
-export function Brand({ light = false }: { light?: boolean }) {
+export function Brand({ light = false, byline = false }: { light?: boolean; byline?: boolean }) {
   return (
     <Link to="/" className={"flex items-center gap-2.5 no-underline sm:gap-3 " + (light ? "text-white" : "text-ink")} aria-label="CourtCoach, accueil">
       <ClubLogo className={"size-9 sm:size-11 " + (light ? "text-white" : "text-ink")} />
       <span className="grid leading-none">
         <span className={"font-serif text-[1.2rem] font-semibold  sm:text-[1.55rem] sm:tracking-[0.2em] " + (light ? "text-[#c9ad77]" : "text-ink")}>CourtCoach</span>
+        {byline && <span className={"mt-1 font-serif text-[0.7rem] italic sm:text-[0.8rem] " + (light ? "text-white/80" : "text-muted")}>de Guillaume Poussin</span>}
         <span className={"mt-1 font-ui text-[0.52rem] font-semibold  sm:text-[0.6rem] sm:tracking-[0.34em] " + (light ? "text-white/70" : "text-clay")}>Tennis Club Houdan</span>
       </span>
     </Link>
@@ -145,7 +146,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <div className={side ? "flex min-w-0 flex-1 flex-col" : "contents"}>
       <header className={(side ? "md:hidden " : "") + "print:hidden sticky top-0 z-40 border-b backdrop-blur " + (galaxy ? "gal-bar border-white/30 shadow-[0_6px_20px_rgba(23, 20, 15, 0.45)]" : "border-line bg-chalk/95 shadow-[0_1px_0_rgba(201,173,119,0.45)]")}>
         <div className="mx-auto flex min-h-[72px] max-w-[2400px] items-center justify-between gap-4 px-4 lg:px-10 2xl:px-14">
-          <span className="shrink-0 whitespace-nowrap"><Brand light={galaxy} /></span>
+          <span className="shrink-0 whitespace-nowrap"><Brand light={galaxy} byline={pathname === "/"} /></span>
           <nav aria-label="Menu principal" className="hidden items-center gap-5 md:flex xl:gap-7">
             {items.map((i) => <NavLink key={i.to} to={i.to} end className={link}><span className="hidden lg:inline-flex"><Icon name={i.icon} /></span>{i.short && i.short !== i.label ? <><span className="2xl:hidden">{i.short}</span><span className="hidden 2xl:inline">{i.label}</span></> : i.label}</NavLink>)}
             {me ? (

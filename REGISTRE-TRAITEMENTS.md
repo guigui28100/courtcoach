@@ -65,3 +65,9 @@ Mise à jour du 19/11/2026 : chaque groupe peut aussi avoir la liste des PRÉNOM
 ## Match en direct (statistiques)
 - Données : points d'un match saisis par le coach, un entraîneur ou un parent (prénom facultatif de l'enfant, classements, résultat de chaque point). Jamais de nom d'adversaire.
 - Conservation : uniquement dans le navigateur de l'appareil (aucun envoi, aucun serveur) ; effaçable match par match ou en vidant les données du navigateur.
+
+## Présences d'un stage (coach seul)
+- Données : liste des inscrits importée du fichier de la plateforme d'inscription (prénom, nom, âge, niveau, téléphone, prix, créneau), présences, paiements, remarques du coach. Enfants et adultes.
+- Finalité : faire l'appel d'un stage et imprimer les feuilles de présence, depuis le téléphone ou l'ordinateur du coach.
+- Conservation : gardées sur le serveur (table `ClubSetting`, clé `stage`) ET dans le navigateur du coach ; effacées automatiquement 12 mois après la dernière modification, ou par « Tout effacer ».
+- Accès : coach seul (403 pour tous les autres rôles, test `stage.e2e-spec.ts`). Avant ce changement (21/12/2026) ces données ne quittaient jamais l'appareil ; décidé avec le coach le 22/12/2026.
