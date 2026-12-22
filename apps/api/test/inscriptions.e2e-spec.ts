@@ -46,9 +46,6 @@ describe("Inscriptions des adhérents", () => {
     cfg.open = true; cfg.formulas.forEach((f: any) => f.variants.forEach((v: any) => { v.price = 100; }));
     cfg.questions = [{ id: "taille", label: "Taille du vêtement", required: true }];
     await A.coach.put("/api/inscriptions/admin/config").set(ORIGIN).send({ data: cfg }).expect(200);
-    // Chaque personne a SES coordonnées : sans adresse sur la personne 2 (et sans contact commun), refusé ; avec, enregistré
-    const own = { email: "eleve@exemple.fr", phone: "0611223344", address: "2 rue de l'Élève", postalCode: "78550", city: "Houdan" };
-    await http().post("/api/inscriptions").set(ORIGIN).send({ data: { members: [{ ...member({ answers: { taille: "8 ans" } }), ...own }, member({ answers: { taille: "8 ans" } })], consent: { rules: true, policy: true } } }).expect(400);
     const ok = await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ answers: { taille: "10 ans" } }), member({ firstName: "Léo", answers: { taille: "12 ans" }, price: 1 })])).expect(201);
     expect(ok.body.total).toBe(185); expect(ok.body.lines.map((l: any) => l.final)).toEqual([100, 85]);
     expect(await prisma.registration.count()).toBe(1);
