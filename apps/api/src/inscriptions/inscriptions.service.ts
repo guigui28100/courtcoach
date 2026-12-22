@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
-import { cleanConfig, DEFAULT_CONFIG, InscConfig, Line, MAX_MEMBERS, priceLines, totalOf } from "./config";
+import { ageAt, CLASS_IDS, cleanConfig, DEFAULT_CONFIG, eligible, InscConfig, Line, MAX_MEMBERS, priceLines, totalOf } from "./config";
 
 const MAX_STORED = 3000;
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().replace(/[ \t]+/g, " ").slice(0, max) : "");
@@ -34,6 +34,7 @@ export class InscriptionsService {
     const c = (o.contact ?? {}) as Record<string, unknown>;
     const contact = { firstName: str(c.firstName, 60), lastName: str(c.lastName, 60), email: str(c.email, 120).toLowerCase(), phone: str(c.phone, 20), address: str(c.address, 160), postalCode: str(c.postalCode, 10), city: str(c.city, 60) };
     if (!contact.firstName || !contact.lastName) throw new BadRequestException("Écris le prénom et le nom de la personne à contacter.");
+    if (!contact.address || !contact.postalCode || !contact.city) throw new BadRequestException("Écris l'adresse postale complète (rue, code postal et ville).");
     if (!EMAIL.test(contact.email)) throw new BadRequestException("L'adresse e-mail n'a pas l'air correcte.");
     if (!PHONE.test(contact.phone)) throw new BadRequestException("Le numéro de téléphone n'a pas l'air correct.");
     const consent = (o.consent ?? {}) as Record<string, unknown>;
@@ -52,11 +53,15 @@ export class InscriptionsService {
       if (slots.length !== v.count) throw new BadRequestException(`Personne ${n} : choisis ${v.count} créneau${v.count > 1 ? "x" : ""}.`);
       const birthDate = str(m?.birthDate, 10);
       if (!validDate(birthDate) || birthDate > today || birthDate < "1900-01-01") throw new BadRequestException(`Personne ${n} : la date de naissance n'est pas correcte.`);
+      const classe = str(m?.classe, 12);
+      if (!CLASS_IDS.includes(classe)) throw new BadRequestException(`Personne ${n} : choisis la classe ou la situation.`);
+      // Le serveur vérifie aussi ce que le site propose : âge (à un an près, pour les anniversaires de l'année) et classe
+      if (!eligible({ ...f, ageMin: Math.max(0, f.ageMin - 1), ageMax: f.ageMax + 1 }, ageAt(birthDate), classe)) throw new BadRequestException(`Personne ${n} : la formule « ${f.name} » n'est pas ouverte à ce profil (âge ou classe).`);
       const firstName = str(m?.firstName, 60), lastName = str(m?.lastName, 60);
       if (!firstName || !lastName) throw new BadRequestException(`Personne ${n} : écris le prénom et le nom.`);
       const answers: Record<string, string> = {};
       for (const q of cfg.questions) { const a = str(m?.answers?.[q.id], 300); if (q.required && !a) throw new BadRequestException(`Personne ${n} : réponds à « ${q.label} ».`); if (a) answers[q.id] = a; }
-      return { firstName, lastName, birthDate, sex: ["F", "M", ""].includes(str(m?.sex, 1)) ? str(m?.sex, 1) : "", isNew: m?.isNew === true, licence: str(m?.licence, 20), ranking: str(m?.ranking, 20), health: m?.health === true, formulaId: f.id, variantId: v.id, slots, answers };
+      return { firstName, lastName, birthDate, classe, sex: ["F", "M", ""].includes(str(m?.sex, 1)) ? str(m?.sex, 1) : "", isNew: m?.isNew === true, licence: str(m?.licence, 20), ranking: str(m?.ranking, 20), health: m?.health === true, formulaId: f.id, variantId: v.id, slots, answers };
     });
     const lines: Line[] = priceLines(cfg, members);
     const total = totalOf(lines);

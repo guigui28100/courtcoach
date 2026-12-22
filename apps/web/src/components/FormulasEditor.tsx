@@ -1,8 +1,8 @@
 import { Field } from "./ui";
-import { Formula } from "../inscription";
+import { CLASSES, Formula } from "../inscription";
 
 // Éditeur de formules (nom, âges, options avec prix, créneaux) : utilisé par les inscriptions des adhérents ET par les formulaires libres
-export function FormulasEditor({ formulas, onChange, max = 20 }: { formulas: Formula[]; onChange: (f: Formula[]) => void; max?: number }) {
+export function FormulasEditor({ formulas, onChange, max = 20, classes = false }: { formulas: Formula[]; onChange: (f: Formula[]) => void; max?: number; classes?: boolean }) {
   const c = { formulas };
   const ch = (p: { formulas: Formula[] }) => onChange(p.formulas);
   const chF = (i: number, p: Partial<Formula>) => ch({ formulas: c.formulas.map((f, k) => (k === i ? { ...f, ...p } : f)) });
@@ -12,6 +12,8 @@ export function FormulasEditor({ formulas, onChange, max = 20 }: { formulas: For
       {c.formulas.map((f, i) => (
         <div key={f.id} className="grid gap-3 rounded border-2 border-line bg-white p-4">
           <div className="grid gap-3 sm:grid-cols-[1fr_6rem_6rem]"><Field label="Nom de la formule" id={`f${i}-n`}><input id={`f${i}-n`} className="input" value={f.name} onChange={(e) => chF(i, { name: e.target.value })} /></Field><Field label="Âge min" id={`f${i}-a`}><input id={`f${i}-a`} type="number" min={0} className="input" value={f.ageMin} onChange={(e) => chF(i, { ageMin: Number(e.target.value) })} /></Field><Field label="Âge max" id={`f${i}-b`}><input id={`f${i}-b`} type="number" min={0} className="input" value={f.ageMax} onChange={(e) => chF(i, { ageMax: Number(e.target.value) })} /></Field></div>
+          {classes && <fieldset className="grid gap-1.5"><legend className="text-sm font-semibold">Classes ou situations concernées <span className="font-normal text-muted">(rien de coché = toutes ; en plus de l'âge)</span></legend>
+            <div className="flex flex-wrap gap-1.5">{CLASSES.map((cl) => { const on = (f.classes ?? []).includes(cl.id); return <button key={cl.id} type="button" aria-pressed={on} onClick={() => chF(i, { classes: on ? (f.classes ?? []).filter((x) => x !== cl.id) : [...(f.classes ?? []), cl.id] })} className={"min-h-9 rounded-full border-2 px-3 text-sm font-semibold " + (on ? "border-ink bg-ink text-white" : "border-line bg-white")}>{on ? "✔ " : ""}{cl.label}</button>; })}</div></fieldset>}
           <Field label="Description" id={`f${i}-d`}><input id={`f${i}-d`} className="input" value={f.desc} onChange={(e) => chF(i, { desc: e.target.value })} /></Field>
           <div className="grid gap-2"><b className="text-sm">Options et prix</b>
             {f.variants.map((v, j) => <div key={v.id} className="grid gap-2 sm:grid-cols-[1fr_7rem_7rem_auto]"><input aria-label="Nom de l'option" className="input" value={v.label} onChange={(e) => chF(i, { variants: f.variants.map((x, k) => (k === j ? { ...x, label: e.target.value } : x)) })} /><label className="flex items-center gap-1 text-sm">Prix € <input aria-label="Prix en euros" type="number" min={0} className="input" value={v.price} onChange={(e) => chF(i, { variants: f.variants.map((x, k) => (k === j ? { ...x, price: Number(e.target.value) } : x)) })} /></label><label className="flex items-center gap-1 text-sm">Créneaux à choisir <input aria-label="Créneaux à choisir" type="number" min={0} max={5} className="input" value={v.count} onChange={(e) => chF(i, { variants: f.variants.map((x, k) => (k === j ? { ...x, count: Number(e.target.value) } : x)) })} /></label><button className="btn-outline btn-sm" disabled={f.variants.length < 2} onClick={() => chF(i, { variants: f.variants.filter((_, k) => k !== j) })}>Retirer</button></div>)}

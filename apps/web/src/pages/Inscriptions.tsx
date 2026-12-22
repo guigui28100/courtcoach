@@ -4,10 +4,10 @@ import { Empty, Err, Field, Skeleton } from "../components/ui";
 import { FormulasEditor } from "../components/FormulasEditor";
 import { PrintHost } from "../components/ProgressionViews";
 import { download } from "../clubExport";
-import { ageAt, euro, Formula, InscConfig, Line } from "../inscription";
+import { ageAt, classLabel, euro, Formula, InscConfig, Line } from "../inscription";
 
 // Espace du coach : inscriptions des adhérents (reçues, formules et tarifs, lien du formulaire, exports pour faire le planning des cours)
-type Member = { firstName: string; lastName: string; birthDate: string; sex: string; isNew: boolean; licence: string; ranking: string; health: boolean; formulaId: string; variantId: string; slots: string[]; answers: Record<string, string> };
+type Member = { firstName: string; lastName: string; birthDate: string; classe?: string; sex: string; isNew: boolean; licence: string; ranking: string; health: boolean; formulaId: string; variantId: string; slots: string[]; answers: Record<string, string> };
 type Reg = { id: string; ref: string; createdAt: string; status: string; note: string; total: number; data: { contact: Record<string, string>; members: Member[]; lines: Line[]; season: string; payment: string; message: string; consent: { image: boolean } } };
 const STATUS: [string, string, string][] = [["NEW", "Nouvelle", "#8a5a1a"], ["CONFIRMED", "Confirmée", "#1f5aa6"], ["PLACED", "Placée dans un cours", "#1f7a45"], ["CANCELLED", "Annulée", "#6b6455"]];
 const SEX: Record<string, string> = { F: "Fille / femme", M: "Garçon / homme", "": "" };
@@ -45,8 +45,8 @@ function Received({ cfg, regs, reload }: { cfg: InscConfig; regs: Reg[]; reload:
   const vText = (m: Member) => fo(m.formulaId)?.variants.find((v) => v.id === m.variantId)?.label ?? "";
 
   const exportList = () => download(`adherents-${today()}.csv`, "text/csv", csv(
-    ["Référence", "Date d'inscription", "Statut", "Nom", "Prénom", "Naissance", "Âge", "Sexe", "Nouveau", "Licence", "Classement / niveau", "Formule", "Option", "Créneaux", "Tarif de base", "Réduction %", "Tarif à payer", "Certificat / santé", ...cfg.questions.map((q) => q.label), "Contact : nom", "Contact : e-mail", "Contact : téléphone", "Adresse", "Code postal", "Ville", "Paiement", "Photos autorisées", "Message", "Note du club"],
-    rows.map(({ r, m, line }) => { const c = r.data.contact; return [r.ref, dmy(r.createdAt.slice(0, 10)), STATUS.find((s) => s[0] === r.status)?.[1] ?? r.status, m.lastName, m.firstName, dmy(m.birthDate), ageAt(m.birthDate), SEX[m.sex] ?? "", m.isNew ? "oui" : "non", m.licence, m.ranking, fo(m.formulaId)?.name ?? "", vText(m), slotText(m), line?.base ?? 0, line?.percent ?? 0, line?.final ?? 0, m.health ? "oui" : "non", ...cfg.questions.map((q) => m.answers[q.id] ?? ""), `${c.firstName} ${c.lastName}`, c.email, c.phone, c.address, c.postalCode, c.city, r.data.payment, r.data.consent.image ? "oui" : "non", r.data.message, r.note]; })));
+    ["Référence", "Date d'inscription", "Statut", "Nom", "Prénom", "Naissance", "Âge", "Classe / situation", "Sexe", "Nouveau", "Licence", "Classement / niveau", "Formule", "Option", "Créneaux", "Tarif de base", "Réduction %", "Tarif à payer", "Certificat / santé", ...cfg.questions.map((q) => q.label), "Contact : nom", "Contact : e-mail", "Contact : téléphone", "Adresse", "Code postal", "Ville", "Paiement", "Photos autorisées", "Message", "Note du club"],
+    rows.map(({ r, m, line }) => { const c = r.data.contact; return [r.ref, dmy(r.createdAt.slice(0, 10)), STATUS.find((s) => s[0] === r.status)?.[1] ?? r.status, m.lastName, m.firstName, dmy(m.birthDate), ageAt(m.birthDate), m.classe ? classLabel(m.classe) : "", SEX[m.sex] ?? "", m.isNew ? "oui" : "non", m.licence, m.ranking, fo(m.formulaId)?.name ?? "", vText(m), slotText(m), line?.base ?? 0, line?.percent ?? 0, line?.final ?? 0, m.health ? "oui" : "non", ...cfg.questions.map((q) => m.answers[q.id] ?? ""), `${c.firstName} ${c.lastName}`, c.email, c.phone, c.address, c.postalCode, c.city, r.data.payment, r.data.consent.image ? "oui" : "non", r.data.message, r.note]; })));
   // Une ligne par adhérent ET par créneau, rangée par formule puis créneau : on filtre ou on trie dans Excel pour placer les gens dans les cours
   const exportSlots = () => {
     const out: (string | number)[][] = [];
@@ -89,7 +89,7 @@ function Received({ cfg, regs, reload }: { cfg: InscConfig; regs: Reg[]; reload:
         <article key={r.id} className="grid gap-2 rounded border border-line bg-white p-4" style={{ borderLeft: `6px solid ${col}` }}>
           <div className="flex flex-wrap items-baseline justify-between gap-2"><b className="text-lg">{c.lastName.toUpperCase()} {c.firstName}</b><span className="text-sm text-muted">N° {r.ref} · reçue le {dmy(r.createdAt.slice(0, 10))}{r.total > 0 && <> · <b>{euro(r.total)}</b></>}</span></div>
           <p className="m-0 text-sm"><a href={`mailto:${c.email}`}>{c.email}</a> · <a href={`tel:${c.phone.replace(/[^0-9+]/g, "")}`}>{c.phone}</a>{c.city && ` · ${c.postalCode} ${c.city}`}{r.data.payment && ` · règlement : ${r.data.payment}`}</p>
-          <ul className="m-0 grid gap-1 p-0" style={{ listStyle: "none" }}>{r.data.members.map((m, i) => <li key={i} className="text-sm"><b>{m.firstName} {m.lastName}</b> ({ageAt(m.birthDate)} ans{m.isNew ? ", nouveau" : ""}) · {fo(m.formulaId)?.name ?? m.formulaId} · {vText(m)}{m.slots.length > 0 && <> · <b>{slotText(m)}</b></>}{r.data.lines[i]?.base > 0 && <span className="text-muted"> · {euro(r.data.lines[i].final)}{r.data.lines[i].percent ? ` (−${r.data.lines[i].percent} %)` : ""}</span>}{m.ranking && ` · ${m.ranking}`}{m.licence && ` · licence ${m.licence}`}{cfg.questions.map((q) => m.answers[q.id] ? ` · ${q.label} : ${m.answers[q.id]}` : "").join("")}</li>)}</ul>
+          <ul className="m-0 grid gap-1 p-0" style={{ listStyle: "none" }}>{r.data.members.map((m, i) => <li key={i} className="text-sm"><b>{m.firstName} {m.lastName}</b> ({ageAt(m.birthDate)} ans{m.classe ? `, ${classLabel(m.classe)}` : ""}{m.isNew ? ", nouveau" : ""}) · {fo(m.formulaId)?.name ?? m.formulaId} · {vText(m)}{m.slots.length > 0 && <> · <b>{slotText(m)}</b></>}{r.data.lines[i]?.base > 0 && <span className="text-muted"> · {euro(r.data.lines[i].final)}{r.data.lines[i].percent ? ` (−${r.data.lines[i].percent} %)` : ""}</span>}{m.ranking && ` · ${m.ranking}`}{m.licence && ` · licence ${m.licence}`}{cfg.questions.map((q) => m.answers[q.id] ? ` · ${q.label} : ${m.answers[q.id]}` : "").join("")}</li>)}</ul>
           {r.data.message && <p className="m-0 text-sm italic">« {r.data.message} »</p>}
           <div className="flex flex-wrap items-end gap-2">
             <Field label="Statut" id={`st-${r.id}`}><select id={`st-${r.id}`} className="input" value={r.status} onChange={(e) => setStatus(r, e.target.value)}>{STATUS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
@@ -128,7 +128,7 @@ function Editor({ cfg, onSaved }: { cfg: InscConfig; onSaved: (c: InscConfig) =>
 
       <h2 className="m-0 text-xl">Les formules et leurs tarifs</h2>
       <p className="m-0 text-sm text-muted">Écris le prix de chaque option (en euros, sans centimes). Une option à 0 € s'affiche « tarif à confirmer ». « Créneaux à choisir » = combien de jours / horaires la personne doit cocher.</p>
-      <FormulasEditor formulas={c.formulas} onChange={(formulas) => ch({ formulas })} />
+      <FormulasEditor formulas={c.formulas} onChange={(formulas) => ch({ formulas })} classes />
       <p className="m-0 text-xs text-muted">Pense à enregistrer après chaque changement : les familles voient tout de suite la nouvelle version.</p>
     </section>
   );

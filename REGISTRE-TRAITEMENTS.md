@@ -74,7 +74,7 @@ Mise à jour du 19/11/2026 : chaque groupe peut aussi avoir la liste des PRÉNOM
 
 ## Inscriptions des adhérents (formulaire public)
 - Finalité : inscrire les adhérents (adultes et enfants) aux formules du club, calculer le tarif avec la réduction famille et placer chacun dans un cours.
-- Données : contact (prénom, nom, e-mail, téléphone, adresse) ; pour chaque personne : prénom, nom, date de naissance, sexe, nouvel adhérent ou non, n° de licence et classement facultatifs, formule et créneaux choisis, réponses aux questions ajoutées par le coach, engagement de fournir un certificat médical (le certificat lui-même n'est PAS envoyé), mode de règlement souhaité, accord pour les photos.
+- Données : contact (prénom, nom, e-mail, téléphone, adresse) ; pour chaque personne : prénom, nom, date de naissance, classe ou situation (scolarité, étudiant, adulte), sexe, nouvel adhérent ou non, n° de licence et classement facultatifs, formule et créneaux choisis, réponses aux questions ajoutées par le coach, engagement de fournir un certificat médical (le certificat lui-même n'est PAS envoyé), mode de règlement souhaité, accord pour les photos.
 - Personnes concernées : adultes et enfants (le formulaire est rempli par un adulte ou le parent). Aucun paiement en ligne.
 - Accès : le formulaire est public (limité à 6 envois par minute et par adresse) ; la lecture est réservée au COACH seul (403 pour tous les autres rôles, test `inscriptions.e2e-spec.ts`). Le prix est recalculé par le serveur.
 - Conservation : table `Registration`, effacée automatiquement 18 mois après l'envoi, ou à la main par le coach (bouton « Supprimer »).
