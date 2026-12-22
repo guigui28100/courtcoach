@@ -31,14 +31,24 @@ export class InscriptionsService {
     if ((await this.prisma.registration.count()) >= MAX_STORED) throw new ConflictException("Les inscriptions sont momentanément fermées : contacte le club.");
     const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, any>;
     if (str(o.website, 50)) return { id: "ok", ref: "ABC123", total: 0, lines: [] }; // champ-piège pour les robots : on fait semblant
+    const consent = (o.consent ?? {}) as Record<string, unknown>;
+    if (consent.rules !== true || consent.policy !== true) throw new BadRequestException("Il faut cocher les deux cases obligatoires (certification et informations).");
+    const { contact, members, lines, total } = this.build(cfg, o, false);
+    const pay = str(o.payment, 60);
+    const data = { contact, members, lines, season: cfg.season, payment: cfg.payments.includes(pay) ? pay : "", message: str(o.message, 500), consent: { rules: true, policy: true, image: consent.image === true } };
+    const row = await this.prisma.registration.create({ data: { total, data: data as object } });
+    return { id: row.id, ref: refOf(row.id), total, lines };
+  }
+
+
+  // Vérifie les renseignements (responsable + personnes) et RECALCULE les prix : jamais pris du site. `lenient` = correction par le coach (pas de contrôle d'âge ni de classe).
+  private build(cfg: InscConfig, o: Record<string, any>, lenient: boolean) {
     const c = (o.contact ?? {}) as Record<string, unknown>;
     const contact = { firstName: str(c.firstName, 60), lastName: str(c.lastName, 60), email: str(c.email, 120).toLowerCase(), phone: str(c.phone, 20), address: str(c.address, 160), postalCode: str(c.postalCode, 10), city: str(c.city, 60) };
     if (!contact.firstName || !contact.lastName) throw new BadRequestException("Écris le prénom et le nom de la personne à contacter.");
     if (!contact.address || !contact.postalCode || !contact.city) throw new BadRequestException("Écris l'adresse postale complète (rue, code postal et ville).");
     if (!EMAIL.test(contact.email)) throw new BadRequestException("L'adresse e-mail n'a pas l'air correcte.");
     if (!PHONE.test(contact.phone)) throw new BadRequestException("Le numéro de téléphone n'a pas l'air correct.");
-    const consent = (o.consent ?? {}) as Record<string, unknown>;
-    if (consent.rules !== true || consent.policy !== true) throw new BadRequestException("Il faut cocher les deux cases obligatoires (règlement et informations).");
     const list = Array.isArray(o.members) ? o.members : [];
     if (!list.length) throw new BadRequestException("Ajoute au moins une personne à inscrire.");
     if (list.length > MAX_MEMBERS) throw new BadRequestException(`Pas plus de ${MAX_MEMBERS} personnes par inscription.`);
@@ -56,7 +66,7 @@ export class InscriptionsService {
       const classe = str(m?.classe, 12); const cat = catOf(birthDate, cfg.refYear);
       if (!CLASS_IDS.includes(classe)) throw new BadRequestException(`Personne ${n} : choisis la classe ou la situation.`);
       // Le serveur vérifie aussi ce que le site propose : âge (à un an près, pour les anniversaires de l'année) et classe
-      if (!eligible({ ...f, ageMin: Math.max(0, f.ageMin - 1), ageMax: f.ageMax + 1 }, ageAt(birthDate), classe, cat)) throw new BadRequestException(`Personne ${n} : la formule « ${f.name} » n'est pas ouverte à ce profil (âge ou classe).`);
+      if (!lenient && !eligible({ ...f, ageMin: Math.max(0, f.ageMin - 1), ageMax: f.ageMax + 1 }, ageAt(birthDate), classe, cat)) throw new BadRequestException(`Personne ${n} : la formule « ${f.name} » n'est pas ouverte à ce profil (âge ou classe).`);
       const firstName = str(m?.firstName, 60), lastName = str(m?.lastName, 60);
       if (!firstName || !lastName) throw new BadRequestException(`Personne ${n} : écris le prénom et le nom.`);
       const answers: Record<string, string> = {};
@@ -64,11 +74,16 @@ export class InscriptionsService {
       return { firstName, lastName, birthDate, classe, cat, sex: ["F", "M", ""].includes(str(m?.sex, 1)) ? str(m?.sex, 1) : "", isNew: m?.isNew === true, licence: str(m?.licence, 20), ranking: str(m?.ranking, 20), health: m?.health === true, formulaId: f.id, variantId: v.id, slots, answers };
     });
     const lines: Line[] = priceLines(cfg, members);
-    const total = totalOf(lines);
-    const pay = str(o.payment, 60);
-    const data = { contact, members, lines, season: cfg.season, payment: cfg.payments.includes(pay) ? pay : "", message: str(o.message, 500), consent: { rules: true, policy: true, image: consent.image === true } };
-    const row = await this.prisma.registration.create({ data: { total, data: data as object } });
-    return { id: row.id, ref: refOf(row.id), total, lines };
+    return { contact, members, lines, total: totalOf(lines) };
+  }
+
+  // Le coach corrige un dossier (coordonnées, personnes, formules) : les prix sont recalculés
+  async correct(id: string, raw: unknown) {
+    const r = await this.prisma.registration.findUnique({ where: { id } }); if (!r) throw new NotFoundException("Inscription introuvable.");
+    const cfg = await this.config(); const old = r.data as Record<string, any>;
+    const { contact, members, lines, total } = this.build(cfg, (raw && typeof raw === "object" ? raw : {}) as Record<string, any>, true);
+    await this.prisma.registration.update({ where: { id }, data: { total, data: { ...old, contact, members, lines } as object } });
+    return { saved: true, total, lines };
   }
 
   // Côté coach

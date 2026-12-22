@@ -13,6 +13,7 @@ export class InscriptionsController {
   @Public() @Throttle({ default: { limit: 6, ttl: 60_000 } }) @Post() submit(@Body() dto: DataDto) { return this.svc.submit(dto.data); }
   @Roles(Role.COACH) @Get("admin") admin() { return this.svc.admin(); }
   @Roles(Role.COACH) @Put("admin/config") @HttpCode(200) setConfig(@Body() dto: DataDto) { return this.svc.setConfig(dto.data); }
+  @Roles(Role.COACH) @Put("admin/:id/data") @HttpCode(200) correct(@Param("id") id: string, @Body() dto: DataDto) { return this.svc.correct(id, dto.data); }
   @Roles(Role.COACH) @Patch("admin/:id") update(@Param("id") id: string, @Body() dto: StatusDto) { return this.svc.update(id, dto); }
   @Roles(Role.COACH) @Delete("admin/:id") remove(@Param("id") id: string) { return this.svc.remove(id); }
 }
