@@ -1044,3 +1044,5 @@
 - Serveur, lecture des requêtes (22/12/2026) : un `app.use("/chemin", json(...))` fait que Nest saute son lecteur JSON habituel ; `app.factory.ts` crée donc l'application avec `bodyParser: false` et ajoute en dernier `json` (100 Ko) et `urlencoded` : les limites plus larges par chemin passent avant. Les tests de connexion échouaient (400) à cause de cela. Le test `progressions` (limite de séances) est mis à jour à 100.
 - Accueil du site (22/12/2026) : sous « CourtCoach », en haut de la page d'accueil, une petite ligne « de Guillaume Poussin » (`Brand byline` dans `Layout.tsx`, seulement sur `/`). Aucun changement du serveur.
 
+
+- Signature « de Guillaume Poussin » (22/12/2026, correction) : elle n'apparaissait pas quand le coach est connecté sur ordinateur (le menu du haut est remplacé par la barre noire de gauche) ; elle est maintenant aussi dans la barre de gauche, sous « CourtCoach », sur toutes les pages (`Layout.tsx`). Elle reste sur l'accueil pour un visiteur non connecté. Aucun changement du serveur.
