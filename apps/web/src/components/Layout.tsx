@@ -162,13 +162,13 @@ export function Layout({ children }: { children: ReactNode }) {
 
       {me && <div aria-hidden className="h-[calc(4rem+env(safe-area-inset-bottom))] shrink-0 print:hidden md:hidden" />}
       {me && (
-        <nav aria-label="Menu principal" className={"print:hidden fixed inset-x-0 bottom-0 z-40 grid border-t pb-[env(safe-area-inset-bottom)] md:hidden " + (galaxy ? "gal-bar border-white/30" : "border-line bg-white/97")} style={{ gridTemplateColumns: `repeat(${items.length + 1}, 1fr)` }}>
+        <nav aria-label="Menu principal" className={"print:hidden fixed inset-x-0 bottom-0 z-40 flex overflow-x-auto border-t pb-[env(safe-area-inset-bottom)] md:hidden " + (galaxy ? "gal-bar border-white/30" : "border-line bg-white/97")}>
           {items.map((i) => (
-            <NavLink key={i.to} to={i.to} end className={({ isActive }) => "flex min-h-16 flex-col items-center justify-center gap-0.5 px-1 text-center text-xs font-semibold no-underline transition-colors " + (galaxy ? (isActive ? "bg-white/10 text-[#c9ad77]" : "text-white/80") : (isActive ? "bg-champagne-soft text-ink" : "text-muted"))}>
+            <NavLink key={i.to} to={i.to} end className={({ isActive }) => "flex min-h-16 min-w-[4.6rem] flex-1 shrink-0 flex-col items-center justify-center gap-0.5 px-1 text-center text-xs font-semibold no-underline transition-colors " + (galaxy ? (isActive ? "bg-white/10 text-[#c9ad77]" : "text-white/80") : (isActive ? "bg-champagne-soft text-ink" : "text-muted"))}>
               <Icon name={i.icon} />{i.short ?? i.label}
             </NavLink>
           ))}
-          <button className={"flex min-h-16 flex-col items-center justify-center gap-0.5 text-xs font-semibold " + (galaxy ? "text-white/80" : "text-muted")} onClick={async () => { await logout(); nav("/"); }}><Icon name="out" />Quitter</button>
+          <button className={"flex min-h-16 min-w-[4.6rem] flex-1 shrink-0 flex-col items-center justify-center gap-0.5 text-xs font-semibold " + (galaxy ? "text-white/80" : "text-muted")} onClick={async () => { await logout(); nav("/"); }}><Icon name="out" />Quitter</button>
         </nav>
       )}
 
