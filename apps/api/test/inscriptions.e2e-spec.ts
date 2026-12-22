@@ -78,6 +78,11 @@ describe("Inscriptions des adhérents", () => {
     await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...a, formulaId: "ecole1", slots: ["mer"], birthDate: "2016-05-04", classe: "term" })])).expect(400); // école GS-CP pour un terminale
     await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...a, formulaId: "ecole2", slots: ["mer"], birthDate: "2018-05-04", classe: "cp" })])).expect(400); // CE1-CM2 pour un CP
     await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...a, formulaId: "baby", slots: ["mer"], birthDate: "2023-05-04", classe: "ms" })])).expect(201).then((r) => prisma.registration.deleteMany({ where: { id: r.body.id } })); // baby tennis pour une moyenne section
+    // centre de compétition : 2 ou 3 jours d'entraînement à cocher (comme le nombre d'heures choisi)
+    const cp = { ...a, formulaId: "compet3", birthDate: "2012-05-04", classe: "5e" };
+    await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...cp, variantId: "v2", slots: ["j1", "j2"] })])).expect(400); // 3 h 30 = 3 jours
+    const c3 = await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...cp, variantId: "v2", slots: ["j1", "j2", "j4"] })])).expect(201);
+    await prisma.registration.deleteMany({ where: { id: c3.body.id } });
     const stu = await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...a, formulaId: "adulte-etu", variantId: "v1", slots: ["d1a"], birthDate: "2000-01-01", classe: "etu" })])).expect(201); // tarif étudiant
     await prisma.registration.deleteMany({ where: { id: stu.body.id } });
     await http().post("/api/inscriptions").set(ORIGIN).send(body([member(a)], { contact: { firstName: "P", lastName: "T", email: "p@exemple.fr", phone: "0612345678" } })).expect(400); // pas d'adresse
@@ -112,5 +117,13 @@ describe("Inscriptions des adhérents", () => {
     }
     await http().get("/api/inscriptions/admin").set(ORIGIN).expect(401);
     await A.coach.delete(`/api/inscriptions/admin/${id}`).set(ORIGIN).expect(200);
+  });
+
+  it("une ancienne configuration (premières formules, sans rubriques) est remplacée par les formules du club", async () => {
+    const cfg = (await A.coach.get("/api/inscriptions/admin").set(ORIGIN).expect(200)).body.config;
+    cfg.formulas = [{ id: "baby", name: "Baby tennis · 2 à 4 ans", ageMin: 2, ageMax: 4, variants: [{ id: "v1", label: "1 séance", price: 0, count: 1 }], slots: [{ id: "mer", label: "Mercredi" }] }];
+    await A.coach.put("/api/inscriptions/admin/config").set(ORIGIN).send({ data: cfg }).expect(200);
+    const pub = (await http().get("/api/inscriptions/config").set(ORIGIN).expect(200)).body;
+    expect(pub.formulas.length).toBeGreaterThan(8); expect(pub.formulas.find((f: any) => f.id === "baby").classes).toEqual(["ps", "ms"]);
   });
 });
