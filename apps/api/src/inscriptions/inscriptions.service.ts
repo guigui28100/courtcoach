@@ -15,7 +15,11 @@ export class InscriptionsService {
 
   async config(): Promise<InscConfig> {
     const row = await this.prisma.clubSetting.findUnique({ where: { key: "inscriptionConfig" } });
-    return row ? cleanConfig(row.value) : DEFAULT_CONFIG;
+    if (!row) return DEFAULT_CONFIG;
+    const cfg = cleanConfig(row.value);
+    // Une configuration enregistrée avec les TOUTES PREMIÈRES formules (sans rubriques, prix à 0) est remplacée par celles du club ; le reste (ouverture, textes, règlements, questions) est gardé
+    if (!cfg.formulas.some((f) => f.group)) return { ...cfg, formulas: DEFAULT_CONFIG.formulas, discounts: DEFAULT_CONFIG.discounts };
+    return cfg;
   }
   async setConfig(raw: unknown) {
     const cfg = cleanConfig(raw);

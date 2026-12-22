@@ -49,7 +49,8 @@ const mk = (id: string, name: string, group: string, desc: string, ageMin: numbe
   ({ id, name, group, desc, ageMin, ageMax, ...(classes ? { classes } : {}), ...(cats ? { cats } : {}), variants: variants.map(([label, price, count], i) => ({ id: `v${i + 1}`, label, price, count })), slots: slots.map(([i, label]) => ({ id: i, label })), slotsHelp }) as Formula;
 const MS: [string, string][] = [["mer", "Mercredi matin"], ["sam", "Samedi matin"]];
 const ADULT_SLOTS: [string, string][] = DAYS.flatMap((d, i) => [[`d${i + 1}a`, `${d} 19 h – 20 h 30`], [`d${i + 1}b`, `${d} 20 h 30 – 22 h`]] as [string, string][]);
-const PHYS = "Entraînement physique compris. Les jours d'entraînement sont confirmés par le club.";
+const PHYS = "Entraînement physique compris. Choisis les jours d'entraînement (lundi au vendredi).";
+const COMPET_SLOTS: [string, string][] = DAYS.map((d, i) => [`j${i + 1}`, i === 2 ? `${d} (horaire à préciser)` : `${d} 17 h 30 – 19 h`]);
 
 // Formules de départ (décrites par le coach) : les PRIX sont à écrire par le coach, rien n'est inventé.
 export const DEFAULT_DISCOUNTS = [0, 15, 15, 25]; // 1re personne (la plus chère) : 0 % · 2e et 3e : 15 % · 4e et suivantes : 25 %
@@ -69,9 +70,9 @@ export const DEFAULT_CONFIG: InscConfig = {
     mk("ecole1", "École de tennis · Grande section et CP", "École de tennis", "Cours collectifs de loisir.", 4, 9, [["1 h 30 par semaine", 210, 1], ["2 h 30 par semaine", 280, 2]], MS, "Choisis le ou les jours.", ["gs", "cp"]),
     mk("ecole2", "École de tennis · CE1, CE2, CM1 et CM2", "École de tennis", "Cours collectifs de loisir.", 6, 14, [["1 h 30 par semaine", 350, 1], ["2 h 30 par semaine", 420, 2]], MS, "Choisis le ou les jours.", ["ce1", "ce2", "cm1", "cm2"]),
     mk("college", "Tennis loisir · collégiens et lycéens", "Tennis loisir collège et lycée", "Cours collectifs de loisir, le mercredi à partir de 13 h (horaire précis selon le groupe).", 9, 21, [["1 h 30 par semaine", 430, 1], ["2 h 30 par semaine", 640, 1]], [["mer", "Mercredi après-midi (13 h – 19 h)"]], "", COLLEGE_LYCEE),
-    mk("compet1", "Centre de compétition · Grande section et CP", "Centre de compétition", PHYS, 4, 9, [["2 h 30 par semaine + entraînement physique", 310, 0]], [], "", ["gs", "cp"]),
-    mk("compet2", "Centre de compétition · CE1, CE2, CM1 et CM2", "Centre de compétition", PHYS, 6, 14, [["2 h 30 par semaine + entraînement physique", 520, 0]], [], "", ["ce1", "ce2", "cm1", "cm2"]),
-    mk("compet3", "Centre de compétition · collégiens et lycéens", "Centre de compétition", PHYS, 9, 21, [["2 h 30 de cours par semaine + entraînement physique", 640, 0], ["3 h 30 de cours par semaine + entraînement physique", 810, 0]], [], "", COLLEGE_LYCEE),
+    mk("compet1", "Centre de compétition · Grande section et CP", "Centre de compétition", PHYS, 4, 9, [["2 h 30 par semaine + entraînement physique (2 jours)", 310, 2]], COMPET_SLOTS, "Choisis les jours d'entraînement.", ["gs", "cp"]),
+    mk("compet2", "Centre de compétition · CE1, CE2, CM1 et CM2", "Centre de compétition", PHYS, 6, 14, [["2 h 30 par semaine + entraînement physique (2 jours)", 520, 2]], COMPET_SLOTS, "Choisis les jours d'entraînement.", ["ce1", "ce2", "cm1", "cm2"]),
+    mk("compet3", "Centre de compétition · collégiens et lycéens", "Centre de compétition", PHYS, 9, 21, [["2 h 30 de cours par semaine + entraînement physique (2 jours)", 640, 2], ["3 h 30 de cours par semaine + entraînement physique (3 jours)", 810, 3]], COMPET_SLOTS, "Choisis les jours d'entraînement.", COLLEGE_LYCEE),
     mk("adulte", "Cours adultes", "Cours adultes", "Cours en soirée, du lundi au vendredi.", 18, 120, [["1 h 30 de cours par semaine", 600, 1], ["2 h 30 de cours par semaine", 780, 2]], ADULT_SLOTS, "Choisis tes créneaux.", ["adulte"]),
     mk("adulte-etu", "Cours adultes · tarif étudiant", "Cours adultes", "Tarif étudiant (à la place du tarif adulte).", 16, 120, [["1 h 30 de cours par semaine", 430, 1], ["2 h 30 de cours par semaine", 550, 2]], ADULT_SLOTS, "Choisis tes créneaux.", ["etu"]),
     mk("loisir", "Cotisation adulte · sans cours", "Cotisation loisir (sans cours)", "Licence comprise. Pour jouer librement sur les courts, sans cours collectif.", 18, 120, [["Cotisation annuelle, licence comprise", 320, 0]], [], "", ["adulte"]),
