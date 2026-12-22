@@ -62,7 +62,7 @@ export class InscriptionsService {
       if (!PHONE.test(phone)) throw new BadRequestException(`Personne ${n} : le numéro de téléphone n'a pas l'air correct.`);
       const answers: Record<string, string> = {};
       for (const q of cfg.questions) { const a = str(m?.answers?.[q.id], 300); if (q.required && !a) throw new BadRequestException(`Personne ${n} : réponds à « ${q.label} ».`); if (a) answers[q.id] = a; }
-      return { firstName, lastName, email, phone, address, postalCode, city, birthDate, classe, cat, sex: ["F", "M", ""].includes(str(m?.sex, 1)) ? str(m?.sex, 1) : "", isNew: m?.isNew === true, licence: str(m?.licence, 20), ranking: str(m?.ranking, 20), health: m?.health === true, formulaId: f.id, variantId: v.id, slots, answers };
+      return { firstName, lastName, parentName: str(m?.parentName, 100), email, phone, address, postalCode, city, birthDate, classe, cat, sex: ["F", "M", ""].includes(str(m?.sex, 1)) ? str(m?.sex, 1) : "", isNew: m?.isNew === true, licence: str(m?.licence, 20), ranking: str(m?.ranking, 20), health: m?.health === true, formulaId: f.id, variantId: v.id, slots, answers };
     });
     const m0 = members[0]; const contact = { firstName: m0.firstName, lastName: m0.lastName, email: m0.email, phone: m0.phone, address: m0.address, postalCode: m0.postalCode, city: m0.city }; // la personne 1 reste le contact de l'inscription
     const lines: Line[] = priceLines(cfg, members);

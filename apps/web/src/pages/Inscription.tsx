@@ -4,9 +4,9 @@ import { Err, Field, PageHead, Page, Skeleton } from "../components/ui";
 import { ageAt, catLabel, catOf, CLASSES, eligible, euro, Formula, InscConfig, Line, MAX_MEMBERS, priceLines, totalOf } from "../inscription";
 
 // Formulaire d'inscription des adhérents (public, sans compte) : un panier où l'on ajoute chaque personne de la famille.
-type M = { key: number; firstName: string; lastName: string; email: string; phone: string; address: string; postalCode: string; city: string; birthDate: string; classe: string; sex: string; isNew: boolean; licence: string; ranking: string; health: boolean; formulaId: string; variantId: string; slots: string[]; answers: Record<string, string> };
+type M = { key: number; firstName: string; lastName: string; parentName: string; email: string; phone: string; address: string; postalCode: string; city: string; birthDate: string; classe: string; sex: string; isNew: boolean; licence: string; ranking: string; health: boolean; formulaId: string; variantId: string; slots: string[]; answers: Record<string, string> };
 let seq = 1;
-const blank = (lastName = ""): M => ({ key: seq++, firstName: "", lastName, email: "", phone: "", address: "", postalCode: "", city: "", birthDate: "", classe: "", sex: "", isNew: true, licence: "", ranking: "", health: false, formulaId: "", variantId: "", slots: [], answers: {} });
+const blank = (lastName = ""): M => ({ key: seq++, firstName: "", lastName, parentName: "", email: "", phone: "", address: "", postalCode: "", city: "", birthDate: "", classe: "", sex: "", isNew: true, licence: "", ranking: "", health: false, formulaId: "", variantId: "", slots: [], answers: {} });
 const fromPrice = (f: Formula) => { const p = f.variants.map((v) => v.price).filter((x) => x > 0); return p.length ? Math.min(...p) : 0; };
 
 export default function Inscription() {
@@ -30,6 +30,7 @@ export default function Inscription() {
     for (const [i, m] of members.entries()) {
       const f = cfg!.formulas.find((x) => x.id === m.formulaId); const v = f?.variants.find((x) => x.id === m.variantId);
       if (!m.firstName.trim() || !m.lastName.trim() || !m.birthDate) { setErr(`Personne ${i + 1} : écris le prénom, le nom et la date de naissance.`); return; }
+      if (m.birthDate && ageAt(m.birthDate) < 18 && !m.parentName.trim()) { setErr(`Personne ${i + 1} : écris le nom et le prénom du parent.`); return; }
       if (!m.email.trim() || !m.phone.trim()) { setErr(`Personne ${i + 1} : écris l'e-mail et le téléphone.`); return; }
       if (!m.address.trim() || !m.postalCode.trim() || !m.city.trim()) { setErr(`Personne ${i + 1} : écris l'adresse postale complète (rue, code postal et ville).`); return; }
       if (!m.classe) { setErr(`Personne ${i + 1} : choisis la classe ou la situation.`); return; }
@@ -72,7 +73,7 @@ export default function Inscription() {
 
           <section className="grid gap-4" aria-label="Les personnes à inscrire">
             <h2 className="m-0 text-xl">1 · Qui s'inscrit ?</h2>
-            {members.map((m, i) => <MemberCard key={m.key} n={i + 1} m={m} cfg={cfg} line={lines[i]} onChange={(p) => set(m.key, p)} onCopy={i > 0 ? () => set(m.key, { email: members[0].email, phone: members[0].phone, address: members[0].address, postalCode: members[0].postalCode, city: members[0].city }) : undefined} onRemove={members.length > 1 ? () => setMembers((l) => l.filter((x) => x.key !== m.key)) : undefined} />)}
+            {members.map((m, i) => <MemberCard key={m.key} n={i + 1} m={m} cfg={cfg} line={lines[i]} onChange={(p) => set(m.key, p)} onCopy={i > 0 ? () => set(m.key, { parentName: members[0].parentName, email: members[0].email, phone: members[0].phone, address: members[0].address, postalCode: members[0].postalCode, city: members[0].city }) : undefined} onRemove={members.length > 1 ? () => setMembers((l) => l.filter((x) => x.key !== m.key)) : undefined} />)}
             {members.length < MAX_MEMBERS && <button type="button" className="btn-outline justify-self-start" onClick={() => setMembers((l) => [...l, blank(l[0]?.lastName)])}>＋ Ajouter une autre personne de la famille</button>}
             {cfg.discounts[1] > 0 && <p className="m-0 text-sm text-muted">Réduction famille : {cfg.discounts[1]} % pour la 2e personne, {cfg.discounts[2]} % à partir de la 3e (appliquée sur les formules les moins chères).</p>}
           </section>
@@ -111,6 +112,7 @@ function MemberCard({ n, m, cfg, line, onChange, onRemove, onCopy }: { onCopy?: 
   const formula = cfg.formulas.find((f) => f.id === m.formulaId); const variant = formula?.variants.find((v) => v.id === m.variantId);
   // On ne propose QUE ce à quoi la personne a droit d'après son âge et sa classe ; tant que les renseignements ne sont pas remplis, aucune formule
   const ready = age !== null && !!m.classe && age >= 0;
+  const minor = age !== null && age >= 0 && age < 18;
   const cat = m.birthDate ? catOf(m.birthDate, cfg.refYear) : "";
   const offered = ready ? cfg.formulas.filter((f) => eligible(f, age, m.classe, cat)) : [];
   useEffect(() => { if (m.formulaId && !offered.some((f) => f.id === m.formulaId)) onChange({ formulaId: "", variantId: "", slots: [] }); }, [m.birthDate, m.classe]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -126,16 +128,18 @@ function MemberCard({ n, m, cfg, line, onChange, onRemove, onCopy }: { onCopy?: 
         <Field label="Classe ou situation *" id={`p${m.key}-cl`}><select id={`p${m.key}-cl`} className="input" value={m.classe} onChange={(e) => onChange({ classe: e.target.value })}><option value="">— Choisir —</option>{["Enfant ou jeune scolarisé", "Autre situation"].map((g) => <optgroup key={g} label={g}>{CLASSES.filter((c) => c.group === g).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</optgroup>)}</select></Field>
         <Field label="Fille ou garçon" id={`p${m.key}-sx`}><select id={`p${m.key}-sx`} className="input" value={m.sex} onChange={(e) => onChange({ sex: e.target.value })}><option value="">—</option><option value="F">Fille / femme</option><option value="M">Garçon / homme</option></select></Field>
       </div>
+      {minor ? <p className="m-0 rounded border border-line bg-paper p-2 text-sm"><b>{m.firstName || "L'enfant"} est mineur :</b> les coordonnées ci-dessous sont celles du <b>parent</b> (ou du responsable), qui remplit le formulaire.</p> : <b className="text-sm">Coordonnées de {m.firstName || "cette personne"}</b>}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="E-mail *" id={`p${m.key}-em`}><input id={`p${m.key}-em`} type="email" className="input" autoComplete="email" value={m.email} onChange={(e) => onChange({ email: e.target.value })} /></Field>
-        <Field label="Téléphone *" id={`p${m.key}-ph`}><input id={`p${m.key}-ph`} type="tel" className="input" autoComplete="tel" value={m.phone} onChange={(e) => onChange({ phone: e.target.value })} /></Field>
-        <Field label="Adresse (rue) *" id={`p${m.key}-ad`}><input id={`p${m.key}-ad`} className="input" autoComplete="street-address" value={m.address} onChange={(e) => onChange({ address: e.target.value })} /></Field>
+        {minor && <Field label="Nom et prénom du parent *" id={`p${m.key}-pn`}><input id={`p${m.key}-pn`} className="input" autoComplete="name" value={m.parentName} onChange={(e) => onChange({ parentName: e.target.value })} /></Field>}
+        <Field label={minor ? "E-mail du parent *" : "E-mail *"} id={`p${m.key}-em`}><input id={`p${m.key}-em`} type="email" className="input" autoComplete="email" value={m.email} onChange={(e) => onChange({ email: e.target.value })} /></Field>
+        <Field label={minor ? "Téléphone du parent *" : "Téléphone *"} id={`p${m.key}-ph`}><input id={`p${m.key}-ph`} type="tel" className="input" autoComplete="tel" value={m.phone} onChange={(e) => onChange({ phone: e.target.value })} /></Field>
+        <Field label={minor ? "Adresse du parent (rue) *" : "Adresse (rue) *"} id={`p${m.key}-ad`}><input id={`p${m.key}-ad`} className="input" autoComplete="street-address" value={m.address} onChange={(e) => onChange({ address: e.target.value })} /></Field>
         <div className="grid grid-cols-[7rem_1fr] gap-3">
           <Field label="Code postal *" id={`p${m.key}-cp`}><input id={`p${m.key}-cp`} className="input" inputMode="numeric" autoComplete="postal-code" value={m.postalCode} onChange={(e) => onChange({ postalCode: e.target.value })} /></Field>
           <Field label="Ville *" id={`p${m.key}-ci`}><input id={`p${m.key}-ci`} className="input" autoComplete="address-level2" value={m.city} onChange={(e) => onChange({ city: e.target.value })} /></Field>
         </div>
       </div>
-      {onCopy && <button type="button" className="btn-outline btn-sm justify-self-start" onClick={onCopy}>Reprendre l'e-mail, le téléphone et l'adresse de la personne 1</button>}
+      {onCopy && <button type="button" className="btn-outline btn-sm justify-self-start" onClick={onCopy}>Reprendre le parent, l'e-mail, le téléphone et l'adresse de la personne 1</button>}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-5" checked={!m.isNew} onChange={(e) => onChange({ isNew: !e.target.checked })} /> Déjà adhérent au club la saison dernière</label>
 
       <div className="grid gap-2" role="radiogroup" aria-label={`Formule de la personne ${n}`}>
