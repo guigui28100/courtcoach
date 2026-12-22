@@ -31,12 +31,7 @@ export class InscriptionsService {
     if ((await this.prisma.registration.count()) >= MAX_STORED) throw new ConflictException("Les inscriptions sont momentanément fermées : contacte le club.");
     const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, any>;
     if (str(o.website, 50)) return { id: "ok", ref: "ABC123", total: 0, lines: [] }; // champ-piège pour les robots : on fait semblant
-    const c = (o.contact ?? {}) as Record<string, unknown>;
-    const contact = { firstName: str(c.firstName, 60), lastName: str(c.lastName, 60), email: str(c.email, 120).toLowerCase(), phone: str(c.phone, 20), address: str(c.address, 160), postalCode: str(c.postalCode, 10), city: str(c.city, 60) };
-    if (!contact.firstName || !contact.lastName) throw new BadRequestException("Écris le prénom et le nom de la personne à contacter.");
-    if (!contact.address || !contact.postalCode || !contact.city) throw new BadRequestException("Écris l'adresse postale complète (rue, code postal et ville).");
-    if (!EMAIL.test(contact.email)) throw new BadRequestException("L'adresse e-mail n'a pas l'air correcte.");
-    if (!PHONE.test(contact.phone)) throw new BadRequestException("Le numéro de téléphone n'a pas l'air correct.");
+    const c = (o.contact ?? {}) as Record<string, unknown>; // ancien format : un seul contact pour tous (sert de valeur de repli)
     const consent = (o.consent ?? {}) as Record<string, unknown>;
     if (consent.rules !== true || consent.policy !== true) throw new BadRequestException("Il faut cocher les deux cases obligatoires (règlement et informations).");
     const list = Array.isArray(o.members) ? o.members : [];
@@ -59,10 +54,17 @@ export class InscriptionsService {
       if (!eligible({ ...f, ageMin: Math.max(0, f.ageMin - 1), ageMax: f.ageMax + 1 }, ageAt(birthDate), classe, cat)) throw new BadRequestException(`Personne ${n} : la formule « ${f.name} » n'est pas ouverte à ce profil (âge ou classe).`);
       const firstName = str(m?.firstName, 60), lastName = str(m?.lastName, 60);
       if (!firstName || !lastName) throw new BadRequestException(`Personne ${n} : écris le prénom et le nom.`);
+      // Coordonnées de la personne qui prend le cours (chacune a les siennes)
+      const pick = (k: string, max: number) => str(m?.[k], max) || str(c[k], max);
+      const email = pick("email", 120).toLowerCase(), phone = pick("phone", 20), address = pick("address", 160), postalCode = pick("postalCode", 10), city = pick("city", 60);
+      if (!address || !postalCode || !city) throw new BadRequestException(`Personne ${n} : écris l'adresse postale complète (rue, code postal et ville).`);
+      if (!EMAIL.test(email)) throw new BadRequestException(`Personne ${n} : l'adresse e-mail n'a pas l'air correcte.`);
+      if (!PHONE.test(phone)) throw new BadRequestException(`Personne ${n} : le numéro de téléphone n'a pas l'air correct.`);
       const answers: Record<string, string> = {};
       for (const q of cfg.questions) { const a = str(m?.answers?.[q.id], 300); if (q.required && !a) throw new BadRequestException(`Personne ${n} : réponds à « ${q.label} ».`); if (a) answers[q.id] = a; }
-      return { firstName, lastName, birthDate, classe, cat, sex: ["F", "M", ""].includes(str(m?.sex, 1)) ? str(m?.sex, 1) : "", isNew: m?.isNew === true, licence: str(m?.licence, 20), ranking: str(m?.ranking, 20), health: m?.health === true, formulaId: f.id, variantId: v.id, slots, answers };
+      return { firstName, lastName, email, phone, address, postalCode, city, birthDate, classe, cat, sex: ["F", "M", ""].includes(str(m?.sex, 1)) ? str(m?.sex, 1) : "", isNew: m?.isNew === true, licence: str(m?.licence, 20), ranking: str(m?.ranking, 20), health: m?.health === true, formulaId: f.id, variantId: v.id, slots, answers };
     });
+    const m0 = members[0]; const contact = { firstName: m0.firstName, lastName: m0.lastName, email: m0.email, phone: m0.phone, address: m0.address, postalCode: m0.postalCode, city: m0.city }; // la personne 1 reste le contact de l'inscription
     const lines: Line[] = priceLines(cfg, members);
     const total = totalOf(lines);
     const pay = str(o.payment, 60);
