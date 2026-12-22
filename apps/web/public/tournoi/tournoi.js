@@ -7,8 +7,8 @@
   var T=null;
   var FORMATS=[["poules","Poules"],["rr","Tous contre tous"],["tmc","TMC"],["ko","Élimination directe"],["ladder","Montante-descendante"]];
   var OPTS={
-    jeux:[["1","1 set de 1 jeu",8],["2","1 set de 2 jeux",12],["3","1 set de 3 jeux",16],["4","1 set de 4 jeux",20],["5","1 set de 5 jeux",28],["6","1 set de 6 jeux",35],["2s","2 sets de 6 jeux + super jeu décisif",60]],
-    points:[["7","7 points",10],["8","8 points",10],["9","9 points",15],["10","10 points",15],["11","11 points",15],["15","15 points",20]],
+    jeux:[["1","1 set de 1 jeu",8],["2","1 set de 2 jeux",12],["3","1 set de 3 jeux",16],["4","1 set de 4 jeux",20],["5","1 set de 5 jeux",28],["6","1 set de 6 jeux",35],["7","1 set de 7 jeux",40],["8","1 set de 8 jeux",45],["2s4","2 sets de 4 jeux + super jeu décisif",45],["2s","2 sets de 6 jeux + super jeu décisif",60]],
+    points:[["3","3 points",5],["4","4 points",6],["5","5 points",7],["6","6 points",8],["7","7 points",10],["8","8 points",10],["9","9 points",15],["10","10 points",15],["11","11 points",15],["12","12 points",15],["15","15 points",20],["20","20 points",25]],
     temps:[["10","10 min",10],["15","15 min",15],["20","20 min",20],["25","25 min",25],["30","30 min",30],["40","40 min",40]]};
   function optOf(){return OPTS[S.mode].filter(function(x){return x[0]===S.opt[S.mode];})[0]||OPTS[S.mode][0];}
   function playMin(){return optOf()[2];}
@@ -18,13 +18,14 @@
     if(S.mode==="jeux"){
       if(v==="1")return "Chaque match se joue en un seul jeu : le premier qui gagne ce jeu gagne le match. "+sans;
       if(v==="6")return "Chaque match se joue en 1 set de 6 jeux : le premier qui gagne 6 jeux a gagné. À 6 jeux partout, un jeu décisif en 7 points. "+sans;
+      if(v==="2s4")return "Chaque match se joue en 2 sets de 4 jeux. Si chacun gagne un set, on joue un super jeu décisif en 10 points à la place du 3e set. "+sans;
       if(v!=="2s"){var nn=+v;return "Chaque match se joue en 1 set de "+nn+" jeux : le premier qui gagne "+nn+" jeux a gagné. À "+(nn-1)+" jeu"+(nn-1>1?"x":"")+" partout, un dernier jeu décisif en 7 points. "+sans;}
       return "Chaque match se joue en 2 sets de 6 jeux. Si chacun gagne un set, on joue un super jeu décisif en 10 points à la place du 3e set. "+sans;
     }
     if(S.mode==="points")return "Chaque match se joue au premier à "+v+" points : on compte simplement 1, 2, 3… (pas besoin de connaître 15-30-40). À "+(+v-1)+" partout, le point suivant décide. On sert 2 points chacun à tour de rôle"+(S.dbl?" (dans chaque équipe, les deux joueurs servent chacun leur tour)":"")+".";
     return "Chaque match dure "+v+" minutes. On compte les points simplement : 1, 2, 3… Tu lances le chrono quand tous les joueurs sont prêts ; à la sonnerie, on finit le point en cours et celui qui a le plus de points gagne le match. En cas d'égalité : un seul point décisif (en poule, un match nul est possible).";
   }
-  function forfaitScore(){return S.mode==="jeux"?(S.opt.jeux==="2s"?"6–0":S.opt.jeux+"–0"):S.mode==="points"?S.opt.points+"–0":"5–0";}
+  function forfaitScore(){return S.mode==="jeux"?(S.opt.jeux==="2s"?"6–0":S.opt.jeux==="2s4"?"4–0":S.opt.jeux+"–0"):S.mode==="points"?S.opt.points+"–0":"5–0";}
 
   /* ---------- noms, équipes ---------- */
   function nameAt(i){return (S.names[i]||"").trim()||("Joueur "+(i+1));}
@@ -632,7 +633,7 @@
   var DESC2={rr:"Une seule poule : tout le monde joue contre tout le monde.",poules:"Chacun joue plusieurs matchs dans sa petite poule, puis les meilleurs jouent la finale. Le plus équitable.",tmc:"Tableau où on est éliminé quand on perd… sauf au 1er match : on rejoue dans la consolante.",ko:"Le plus rapide : tu perds, tu sors.",ladder:"Tu gagnes, tu montes d'un terrain ; tu perds, tu descends. Tout le monde joue à chaque tour."};
 
   var TITLES={who:"Qui joue ?",when:"Où et quand ?",names:"Les noms",teams:"Les équipes",rules:"Durée des matchs",format:"Format du tournoi",ready:"C'est prêt !"};
-  function keys(){var a=["type","count","courts"];if(!S.plan)a.push("time");a.push("start","names");if(S.dbl)a.push("teams");a.push("fmt");if(S.fmt==="poules"&&nEnt()>5)a.push("pools");a.push("go");return a;}
+  function keys(){var a=["type","count","courts"];if(!S.plan)a.push("time");if(!HOST.lite)a.push("start");a.push("names");if(S.dbl)a.push("teams");a.push("fmt");if(S.fmt==="poules"&&nEnt()>5)a.push("pools");a.push("go");return a;}
   var CT={type:"Simple ou double ?",count:"Combien de participants ?",courts:"Combien de terrains ?",time:"De combien de temps disposes-tu ?",start:"À quelle heure on commence ?",names:"Les noms des joueurs",teams:"Les équipes",fmt:"Choisis ta formule",pools:"Qui joue dans quelle poule ?"};
   function fname(f){return FORMATS.filter(function(x){return x[0]===f;})[0][1];}
   function optLabel(){return optOf()[1];}
@@ -824,7 +825,7 @@
       if(canC2){var kp=S.classif,a2,b3;S.classif="non";a2=calc(S.fmt);S.classif="oui";b3=calc(S.fmt);S.classif=kp;
         fsec.appendChild(tiles([{v:"non",l:"Sans matchs de classement"},{v:"oui",l:"Avec classement",s:"+"+(b3.count-a2.count)+" matchs"}],S.classif,function(v){S.classif=v;upd();}));}
         card.appendChild(fsec);
-        var dtr=document.createElement("details");dtr.className="fold";if(V.open&&V.open.rules)dtr.open=true;dtr.ontoggle=function(){V.open=V.open||{};V.open.rules=dtr.open;};var smr=document.createElement("summary");smr.textContent="⏱️ Durée des matchs";dtr.appendChild(smr);var inr=H("div","foldin");body(inr,"rules");dtr.appendChild(inr);card.appendChild(dtr);
+        var dtr=document.createElement("details");dtr.className="fold";if((HOST.lite&&!(V.open&&V.open.rules===false))||(V.open&&V.open.rules))dtr.open=true;dtr.ontoggle=function(){V.open=V.open||{};V.open.rules=dtr.open;};var smr=document.createElement("summary");smr.textContent=HOST.lite?"🎯 Comment on joue chaque match (points, jeux…)":"⏱️ Durée des matchs";dtr.appendChild(smr);var inr=H("div","foldin");body(inr,"rules");dtr.appendChild(inr);card.appendChild(dtr);
       }else{
         if(V.restored&&!miss.length)card.appendChild(H("div","resume","📂 Préparation retrouvée"));
       var rc2=H("div","recap");

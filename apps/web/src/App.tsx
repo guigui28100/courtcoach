@@ -26,6 +26,7 @@ const Bulletin = lazy(() => import("./pages/Bulletin"));
 const PlanningProfsPage = lazy(() => import("./pages/PlanningProfs"));
 const StagePage = lazy(() => import("./pages/Stage"));
 const InscriptionPage = lazy(() => import("./pages/Inscription"));
+const TournoiCours = lazy(() => import("./pages/TournoiCours"));
 const Formulaires = lazy(() => import("./pages/Formulaires"));
 const FormPublic = lazy(() => import("./pages/FormPublic"));
 const TournoiPage = lazy(() => import("./pages/Tournoi"));
@@ -71,6 +72,7 @@ export default function App() {
         <Route path="/coach/centre/:id/bulletin/:season/:t" element={<Guard roles={["COACH", "TRAINER"]}><Bulletin /></Guard>} />
         <Route path="/coach/adultes/apercu-prof" element={<Guard roles={["COACH"]}><ProfSpace preview /></Guard>} />
         <Route path="/inscription" element={<InscriptionPage />} />
+        <Route path="/tournoi-cours" element={<Guard roles={["COACH", "TRAINER"]}><TournoiCours /></Guard>} />
         <Route path="/f/:slug" element={<FormPublic />} />
         <Route path="/coach/formulaires" element={<Guard roles={["COACH"]}><Formulaires /></Guard>} />
         <Route path="/coach/inscriptions" element={<Navigate to="/coach/formulaires" replace />} />
