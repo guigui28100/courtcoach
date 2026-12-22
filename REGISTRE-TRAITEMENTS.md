@@ -71,3 +71,11 @@ Mise à jour du 19/11/2026 : chaque groupe peut aussi avoir la liste des PRÉNOM
 - Finalité : faire l'appel d'un stage et imprimer les feuilles de présence, depuis le téléphone ou l'ordinateur du coach.
 - Conservation : gardées sur le serveur (table `ClubSetting`, clé `stage`) ET dans le navigateur du coach ; effacées automatiquement 12 mois après la dernière modification, ou par « Tout effacer ».
 - Accès : coach seul (403 pour tous les autres rôles, test `stage.e2e-spec.ts`). Avant ce changement (21/12/2026) ces données ne quittaient jamais l'appareil ; décidé avec le coach le 22/12/2026.
+
+## Inscriptions des adhérents (formulaire public)
+- Finalité : inscrire les adhérents (adultes et enfants) aux formules du club, calculer le tarif avec la réduction famille et placer chacun dans un cours.
+- Données : contact (prénom, nom, e-mail, téléphone, adresse) ; pour chaque personne : prénom, nom, date de naissance, sexe, nouvel adhérent ou non, n° de licence et classement facultatifs, formule et créneaux choisis, réponses aux questions ajoutées par le coach, engagement de fournir un certificat médical (le certificat lui-même n'est PAS envoyé), mode de règlement souhaité, accord pour les photos.
+- Personnes concernées : adultes et enfants (le formulaire est rempli par un adulte ou le parent). Aucun paiement en ligne.
+- Accès : le formulaire est public (limité à 6 envois par minute et par adresse) ; la lecture est réservée au COACH seul (403 pour tous les autres rôles, test `inscriptions.e2e-spec.ts`). Le prix est recalculé par le serveur.
+- Conservation : table `Registration`, effacée automatiquement 18 mois après l'envoi, ou à la main par le coach (bouton « Supprimer »).
+- Exports : fichiers Excel et listes imprimées fabriqués dans le navigateur du coach, rien n'est envoyé ailleurs. Décidé avec le coach le 22/12/2026.

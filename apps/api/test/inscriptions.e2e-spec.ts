@@ -1,0 +1,80 @@
+import { INestApplication } from "@nestjs/common";
+import { hash } from "@node-rs/argon2";
+import request from "supertest";
+import { Role } from "@prisma/client";
+import { createApp } from "../src/app.factory";
+import { PrismaService } from "../src/prisma/prisma.service";
+import { DEFAULT_CONFIG, priceLines } from "../src/inscriptions/config";
+
+process.env.NODE_ENV = "test";
+process.env.WEB_ORIGIN = "http://localhost:5173";
+process.env.JWT_SECRET = process.env.JWT_SECRET || "test-secret-test-secret-test-secret-123456";
+const ORIGIN = { Origin: "http://localhost:5173" };
+const PASSWORD = "un-mot-de-passe-solide-1";
+
+describe("Inscriptions des adhérents", () => {
+  let app: INestApplication; let prisma: PrismaService; const A: Record<string, ReturnType<typeof request.agent>> = {};
+  const http = () => request(app.getHttpServer());
+  async function clean() { await prisma.registration.deleteMany(); await prisma.auditLog.deleteMany(); await prisma.refreshToken.deleteMany(); await prisma.clubSetting.deleteMany(); await prisma.user.deleteMany(); }
+  async function login(key: string, role: Role) {
+    const email = `${key}@exemple.fr`; await prisma.user.create({ data: { email, role, firstName: key, passwordHash: await hash(PASSWORD) } });
+    A[key] = request.agent(app.getHttpServer()); await A[key].post("/api/auth/login").set(ORIGIN).send({ email, password: PASSWORD }).expect(200);
+  }
+  beforeAll(async () => {
+    app = await createApp(); await app.init(); prisma = app.get(PrismaService); await clean();
+    for (const [k, r] of [["coach", Role.COACH], ["president", Role.PRESIDENT], ["bureau", Role.BUREAU], ["entraineur", Role.TRAINER], ["adulte", Role.ADULT], ["parent", Role.GUARDIAN]] as [string, Role][]) await login(k, r);
+  });
+  afterAll(async () => { await clean(); await app.close(); });
+
+  const member = (over: Record<string, unknown> = {}) => ({ firstName: "Zoé", lastName: "Test", birthDate: "2016-05-04", sex: "F", isNew: true, formulaId: "ecole1", variantId: "v1", slots: ["mer"], ...over });
+  const body = (members: unknown[], over: Record<string, unknown> = {}) => ({ data: { contact: { firstName: "Parent", lastName: "Test", email: "parent@exemple.fr", phone: "06 12 34 56 78" }, members, consent: { rules: true, policy: true }, ...over } });
+
+  it("le calcul des remises : la formule la plus chère paie plein tarif, puis 15 %, puis 20 %", () => {
+    const cfg = { ...DEFAULT_CONFIG, formulas: DEFAULT_CONFIG.formulas.map((f) => ({ ...f, variants: f.variants.map((v) => ({ ...v, price: f.id === "adulte" ? 300 : f.id === "ecole1" ? 200 : 100 })) })) };
+    const l = priceLines(cfg, [{ formulaId: "ecole1", variantId: "v1" }, { formulaId: "adulte", variantId: "v1" }, { formulaId: "loisir", variantId: "v1" }, { formulaId: "baby", variantId: "v1" }]);
+    expect(l.map((x) => x.percent)).toEqual([15, 0, 20, 20]);
+    expect(l.map((x) => x.final)).toEqual([170, 300, 80, 80]);
+  });
+
+  it("fermé par défaut : refus tant que le coach n'a pas ouvert les inscriptions", async () => {
+    await http().post("/api/inscriptions").set(ORIGIN).send(body([member()])).expect(403);
+    expect((await http().get("/api/inscriptions/config").set(ORIGIN).expect(200)).body.formulas.length).toBeGreaterThan(4);
+  });
+
+  it("le coach règle les prix et ouvre ; une famille s'inscrit, le prix est recalculé par le serveur", async () => {
+    const cfg = (await A.coach.get("/api/inscriptions/admin").set(ORIGIN).expect(200)).body.config;
+    cfg.open = true; cfg.formulas.forEach((f: any) => f.variants.forEach((v: any) => { v.price = 100; }));
+    cfg.questions = [{ id: "taille", label: "Taille du vêtement", required: true }];
+    await A.coach.put("/api/inscriptions/admin/config").set(ORIGIN).send({ data: cfg }).expect(200);
+    const ok = await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ answers: { taille: "10 ans" } }), member({ firstName: "Léo", answers: { taille: "12 ans" }, price: 1 })])).expect(201);
+    expect(ok.body.total).toBe(185); expect(ok.body.lines.map((l: any) => l.final)).toEqual([100, 85]);
+    expect(await prisma.registration.count()).toBe(1);
+  });
+
+  it("les erreurs sont refusées : question obligatoire, nombre de créneaux, créneau inconnu, e-mail, cases à cocher", async () => {
+    await http().post("/api/inscriptions").set(ORIGIN).send(body([member()])).expect(400); // question obligatoire
+    const a = { answers: { taille: "8 ans" } };
+    await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...a, slots: [] })])).expect(400);
+    await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...a, slots: ["lundi-faux"] })])).expect(400);
+    await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...a, formulaId: "nexistepas" })])).expect(400);
+    await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...a, birthDate: "2999-01-01" })])).expect(400);
+    await http().post("/api/inscriptions").set(ORIGIN).send(body([member(a)], { contact: { firstName: "P", lastName: "T", email: "pas-un-mail", phone: "0612345678" } })).expect(400);
+    await http().post("/api/inscriptions").set(ORIGIN).send(body([member(a)], { consent: { rules: true, policy: false } })).expect(400);
+    await http().post("/api/inscriptions").set(ORIGIN).send(body([])).expect(400);
+    expect(await prisma.registration.count()).toBe(1);
+  });
+
+  it("seul le coach lit et gère les inscriptions", async () => {
+    const list = (await A.coach.get("/api/inscriptions/admin").set(ORIGIN).expect(200)).body.registrations;
+    expect(list).toHaveLength(1); const id = list[0].id;
+    await A.coach.patch(`/api/inscriptions/admin/${id}`).set(ORIGIN).send({ status: "PLACED", note: "Placé le mercredi" }).expect(200);
+    for (const k of ["president", "bureau", "entraineur", "adulte", "parent"]) {
+      await A[k].get("/api/inscriptions/admin").set(ORIGIN).expect(403);
+      await A[k].put("/api/inscriptions/admin/config").set(ORIGIN).send({ data: {} }).expect(403);
+      await A[k].patch(`/api/inscriptions/admin/${id}`).set(ORIGIN).send({ status: "NEW" }).expect(403);
+      await A[k].delete(`/api/inscriptions/admin/${id}`).set(ORIGIN).expect(403);
+    }
+    await http().get("/api/inscriptions/admin").set(ORIGIN).expect(401);
+    await A.coach.delete(`/api/inscriptions/admin/${id}`).set(ORIGIN).expect(200);
+  });
+});
