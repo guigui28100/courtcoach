@@ -117,7 +117,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <aside aria-label="Menu principal" className="print:hidden sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-1 overflow-y-auto bg-ink px-3 py-5 text-chalk md:flex">
           <Link to="/" className="mb-4 flex items-center gap-2.5 border-b border-champagne/40 px-2 pb-5 no-underline" aria-label="CourtCoach, accueil">
             <ClubLogo className="size-10 shrink-0 text-white" />
-            <span className="grid leading-none"><span className="font-serif text-lg font-semibold  text-champagne">CourtCoach</span><span className="mt-1 font-ui text-[0.5rem] font-semibold  text-white/70">Tennis Club Houdan</span></span>
+            <span className="grid leading-none"><span className="font-serif text-lg font-semibold  text-champagne">CourtCoach</span><span className="mt-1 font-serif text-[0.75rem] italic text-white/80">de Guillaume Poussin</span><span className="mt-1 font-ui text-[0.5rem] font-semibold  text-white/70">Tennis Club Houdan</span></span>
           </Link>
           {items.map((i) => (
             <div key={i.to} className="grid gap-1">
