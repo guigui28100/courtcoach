@@ -26,9 +26,10 @@ export default function StagePage() {
   const [print, setPrint] = useState<ReactNode[] | null>(null);
   const [which, setWhich] = useState<"child" | "adult" | "all">("all");
   const [sync, setSync] = useState<"" | "ok" | "wait" | "off">("");
+  const [why, setWhy] = useState("");
   const ref = useRef<St>(S); const timer = useRef<number | undefined>(undefined);
   const store = (n: St) => { ref.current = n; try { localStorage.setItem(KEY, JSON.stringify(n)); } catch { setMsg("Le navigateur refuse d'enregistrer : garde cette page ouverte."); } };
-  const push = async () => { timer.current = undefined; try { setSync("wait"); await put("/club/stage", { data: ref.current }); setSync("ok"); } catch { setSync("off"); } };
+  const push = async () => { timer.current = undefined; try { setSync("wait"); await put("/club/stage", { data: ref.current }); setSync("ok"); setWhy(""); } catch (e) { setSync("off"); setWhy((e as Error).message); } };
   const up = (f: (s: St) => St) => { const n = { ...f(ref.current), t: Date.now() }; store(n); setS(n); window.clearTimeout(timer.current); timer.current = window.setTimeout(push, 1200); };
   // Au départ, au retour sur la page et toutes les 30 s : on prend la version du serveur si elle est plus récente, sinon on envoie la nôtre
   const pull = async () => {
@@ -38,7 +39,7 @@ export default function StagePage() {
       if (r.data && r.data.t > mine.t) { const n = { ...EMPTY, ...r.data }; store(n); setS(n); setSync("ok"); }
       else if (mine.t > (r.data?.t ?? 0)) await push();
       else setSync("ok");
-    } catch { setSync("off"); }
+    } catch (e) { setSync("off"); setWhy((e as Error).message); }
   };
   useEffect(() => {
     pull(); const iv = window.setInterval(() => { if (!timer.current && !document.hidden) pull(); }, 30000);
@@ -111,7 +112,7 @@ export default function StagePage() {
   return (
     <>
       <PageHead eyebrow="Club" title="Stage · présences" icon="" />
-      {sync && <p className="m-0 mb-3 text-sm text-muted print:hidden" role="status">{sync === "ok" ? "☁️ Synchronisé : tu retrouves les mêmes données sur ton téléphone et ton ordinateur." : sync === "wait" ? "⏳ Envoi en cours…" : "⚠️ Pas de connexion au serveur : tes données sont gardées sur cet appareil et partiront dès que ça revient."}</p>}
+      {sync && <p className="m-0 mb-3 text-sm text-muted print:hidden" role="status">{sync === "ok" ? "☁️ Synchronisé : tu retrouves les mêmes données sur ton téléphone et ton ordinateur." : sync === "wait" ? "⏳ Envoi en cours…" : "⚠️ Envoi impossible" + (why ? " (« " + why + " »)" : "") + " : tes données sont gardées sur cet appareil."}{" "}<span>Sur cet appareil : {S.people.length} personnes, dernière modification {S.t ? new Date(S.t).toLocaleString("fr-FR") : "aucune"}. </span><button type="button" className="btn-outline btn-sm bg-white hover:bg-ink hover:text-white" onClick={() => { window.clearTimeout(timer.current); timer.current = undefined; pull(); }}>Synchroniser maintenant</button></p>}
       <Page>
         <p className="mb-4 rounded-sm border border-line bg-white p-3 text-sm text-muted">
           Les noms, âges et téléphones restent <b>uniquement dans ce navigateur</b> : rien n'est envoyé sur Internet ni enregistré sur le serveur. Ils sont effacés quand tu appuies sur « Tout effacer ».

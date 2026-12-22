@@ -1048,3 +1048,5 @@
 - Signature « de Guillaume Poussin » (22/12/2026, correction) : elle n'apparaissait pas quand le coach est connecté sur ordinateur (le menu du haut est remplacé par la barre noire de gauche) ; elle est maintenant aussi dans la barre de gauche, sous « CourtCoach », sur toutes les pages (`Layout.tsx`). Elle reste sur l'accueil pour un visiteur non connecté. Aucun changement du serveur.
 
 - PLANNING DES PROFS, TOTAL D'HEURES (22/12/2026, demandé par le coach : planning de chaque prof sur ses cours au club, salarié) : sous la grille de chaque prof (`WeekPlanner.tsx`), un encadré « Heures de cours au club par semaine » avec le total et le détail par type (cours adultes, compétition jeunes, école de tennis). Aucun changement du serveur.
+
+- Stage · présences, DIAGNOSTIC DE SYNCHRONISATION (22/12/2026) : la ligne d'état écrit la vraie raison d'un échec d'envoi, le nombre de personnes et l'heure de la dernière modification de CET appareil (pour comparer téléphone et ordinateur), et un bouton « Synchroniser maintenant ». Aucun changement du serveur.
