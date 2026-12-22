@@ -17,6 +17,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: "/coach/formulaires", label: "Formulaires", short: "Formulaires", icon: "book" },
     { to: "/coach/stage", label: "Stage · présences", short: "Stage", icon: "cal" },
     { to: "/progression", label: "Mes cours", short: "Cours", icon: "book" },
+    { to: "/tournoi-cours", label: "Tournoi du cours", short: "Tournoi", icon: "star" },
     { to: "/match-direct", label: "Analyse de match", short: "Analyse", icon: "star" },
     { to: "/coach/club", label: "Planning du club", short: "Club", icon: "cal" },
     { to: "/coach/club/partenaires", label: "Partenaires (sponsoring)", short: "Sponsors", icon: "star" },
@@ -25,6 +26,7 @@ const NAV: Record<Role, NavItem[]> = {
   TRAINER: [
     { to: "/coach/centre", label: "Mes jeunes · Centre", short: "Jeunes", icon: "users" },
     { to: "/progression", label: "Mes cours", short: "Cours", icon: "book" },
+    { to: "/tournoi-cours", label: "Tournoi du cours", short: "Tournoi", icon: "star" },
     { to: "/match-direct", label: "Analyse de match", short: "Analyse", icon: "star" },
     { to: "/coach/club", label: "Planning du club", short: "Club", icon: "cal" },
     { to: "/coach/securite", label: "Sécurité", icon: "shield" },

@@ -1,12 +1,12 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { get, post } from "../api";
 import { Err, Field, PageHead, Page, Skeleton } from "../components/ui";
-import { ageAt, euro, Formula, InscConfig, Line, MAX_MEMBERS, priceLines, totalOf } from "../inscription";
+import { ageAt, catLabel, catOf, CLASSES, eligible, euro, Formula, InscConfig, Line, MAX_MEMBERS, priceLines, totalOf } from "../inscription";
 
 // Formulaire d'inscription des adhérents (public, sans compte) : un panier où l'on ajoute chaque personne de la famille.
-type M = { key: number; firstName: string; lastName: string; birthDate: string; sex: string; isNew: boolean; licence: string; ranking: string; health: boolean; formulaId: string; variantId: string; slots: string[]; answers: Record<string, string> };
+type M = { key: number; firstName: string; lastName: string; birthDate: string; classe: string; sex: string; isNew: boolean; licence: string; ranking: string; health: boolean; formulaId: string; variantId: string; slots: string[]; answers: Record<string, string> };
 let seq = 1;
-const blank = (lastName = ""): M => ({ key: seq++, firstName: "", lastName, birthDate: "", sex: "", isNew: true, licence: "", ranking: "", health: false, formulaId: "", variantId: "", slots: [], answers: {} });
+const blank = (lastName = ""): M => ({ key: seq++, firstName: "", lastName, birthDate: "", classe: "", sex: "", isNew: true, licence: "", ranking: "", health: false, formulaId: "", variantId: "", slots: [], answers: {} });
 const fromPrice = (f: Formula) => { const p = f.variants.map((v) => v.price).filter((x) => x > 0); return p.length ? Math.min(...p) : 0; };
 
 export default function Inscription() {
@@ -31,9 +31,11 @@ export default function Inscription() {
     for (const [i, m] of members.entries()) {
       const f = cfg!.formulas.find((x) => x.id === m.formulaId); const v = f?.variants.find((x) => x.id === m.variantId);
       if (!m.firstName.trim() || !m.lastName.trim() || !m.birthDate) { setErr(`Personne ${i + 1} : écris le prénom, le nom et la date de naissance.`); return; }
+      if (!m.classe) { setErr(`Personne ${i + 1} : choisis la classe ou la situation.`); return; }
       if (!f || !v) { setErr(`Personne ${i + 1} : choisis une formule et une option.`); return; }
       if (m.slots.length !== v.count) { setErr(`Personne ${i + 1} : choisis ${v.count} créneau${v.count > 1 ? "x" : ""}.`); return; }
     }
+    if (!contact.address.trim() || !contact.postalCode.trim() || !contact.city.trim()) { setErr("Écris l'adresse postale complète (rue, code postal et ville)."); return; }
     setBusy(true);
     try {
       const r = await post<{ ref: string; total: number; lines: Line[] }>("/inscriptions", { data: { contact, members: members.map(({ key: _k, ...m }) => m), payment, message, consent: { rules, policy, image }, website: trap } });
@@ -83,10 +85,10 @@ export default function Inscription() {
               <Field label="Nom *" id="c-ln"><input id="c-ln" className="input" autoComplete="family-name" value={contact.lastName} onChange={(e) => setContact({ ...contact, lastName: e.target.value })} /></Field>
               <Field label="E-mail *" id="c-em"><input id="c-em" type="email" className="input" autoComplete="email" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} /></Field>
               <Field label="Téléphone *" id="c-ph"><input id="c-ph" type="tel" className="input" autoComplete="tel" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} /></Field>
-              <Field label="Adresse" id="c-ad"><input id="c-ad" className="input" autoComplete="street-address" value={contact.address} onChange={(e) => setContact({ ...contact, address: e.target.value })} /></Field>
+              <Field label="Adresse (rue) *" id="c-ad"><input id="c-ad" className="input" autoComplete="street-address" value={contact.address} onChange={(e) => setContact({ ...contact, address: e.target.value })} /></Field>
               <div className="grid grid-cols-[7rem_1fr] gap-3">
-                <Field label="Code postal" id="c-cp"><input id="c-cp" className="input" inputMode="numeric" autoComplete="postal-code" value={contact.postalCode} onChange={(e) => setContact({ ...contact, postalCode: e.target.value })} /></Field>
-                <Field label="Ville" id="c-ci"><input id="c-ci" className="input" autoComplete="address-level2" value={contact.city} onChange={(e) => setContact({ ...contact, city: e.target.value })} /></Field>
+                <Field label="Code postal *" id="c-cp"><input id="c-cp" className="input" inputMode="numeric" autoComplete="postal-code" value={contact.postalCode} onChange={(e) => setContact({ ...contact, postalCode: e.target.value })} /></Field>
+                <Field label="Ville *" id="c-ci"><input id="c-ci" className="input" autoComplete="address-level2" value={contact.city} onChange={(e) => setContact({ ...contact, city: e.target.value })} /></Field>
               </div>
             </div>
           </section>
@@ -123,8 +125,11 @@ export default function Inscription() {
 function MemberCard({ n, m, cfg, line, onChange, onRemove }: { n: number; m: M; cfg: InscConfig; line: Line; onChange: (p: Partial<M>) => void; onRemove?: () => void }) {
   const age = m.birthDate ? ageAt(m.birthDate) : null;
   const formula = cfg.formulas.find((f) => f.id === m.formulaId); const variant = formula?.variants.find((v) => v.id === m.variantId);
-  const fits = (f: Formula) => age === null || (age >= f.ageMin && age <= f.ageMax);
-  const sorted = [...cfg.formulas].sort((a, b) => Number(fits(b)) - Number(fits(a)));
+  // On ne propose QUE ce à quoi la personne a droit d'après son âge et sa classe ; tant que les renseignements ne sont pas remplis, aucune formule
+  const ready = age !== null && !!m.classe && age >= 0;
+  const cat = m.birthDate ? catOf(m.birthDate, cfg.refYear) : "";
+  const offered = ready ? cfg.formulas.filter((f) => eligible(f, age, m.classe, cat)) : [];
+  useEffect(() => { if (m.formulaId && !offered.some((f) => f.id === m.formulaId)) onChange({ formulaId: "", variantId: "", slots: [] }); }, [m.birthDate, m.classe]); // eslint-disable-line react-hooks/exhaustive-deps
   const pick = (v: { id: string; count: number }) => onChange({ variantId: v.id, slots: m.slots.slice(0, v.count) });
   const toggle = (id: string) => { if (!variant) return; if (m.slots.includes(id)) onChange({ slots: m.slots.filter((s) => s !== id) }); else if (m.slots.length < variant.count) onChange({ slots: [...m.slots, id] }); else if (variant.count === 1) onChange({ slots: [id] }); };
   return (
@@ -133,17 +138,20 @@ function MemberCard({ n, m, cfg, line, onChange, onRemove }: { n: number; m: M; 
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Prénom *" id={`p${m.key}-fn`}><input id={`p${m.key}-fn`} className="input" value={m.firstName} onChange={(e) => onChange({ firstName: e.target.value })} /></Field>
         <Field label="Nom *" id={`p${m.key}-ln`}><input id={`p${m.key}-ln`} className="input" value={m.lastName} onChange={(e) => onChange({ lastName: e.target.value })} /></Field>
-        <Field label="Date de naissance *" id={`p${m.key}-bd`}><input id={`p${m.key}-bd`} type="date" className="input" value={m.birthDate} onChange={(e) => onChange({ birthDate: e.target.value })} /></Field>
+        <Field label="Date de naissance *" id={`p${m.key}-bd`} hint={age !== null && age < 19 ? `Catégorie sportive : ${catLabel(cat)}` : undefined}><input id={`p${m.key}-bd`} type="date" className="input" value={m.birthDate} onChange={(e) => onChange({ birthDate: e.target.value })} /></Field>
+        <Field label="Classe ou situation *" id={`p${m.key}-cl`}><select id={`p${m.key}-cl`} className="input" value={m.classe} onChange={(e) => onChange({ classe: e.target.value })}><option value="">— Choisir —</option>{["Enfant ou jeune scolarisé", "Autre situation"].map((g) => <optgroup key={g} label={g}>{CLASSES.filter((c) => c.group === g).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</optgroup>)}</select></Field>
         <Field label="Fille ou garçon" id={`p${m.key}-sx`}><select id={`p${m.key}-sx`} className="input" value={m.sex} onChange={(e) => onChange({ sex: e.target.value })}><option value="">—</option><option value="F">Fille / femme</option><option value="M">Garçon / homme</option></select></Field>
       </div>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-5" checked={!m.isNew} onChange={(e) => onChange({ isNew: !e.target.checked })} /> Déjà adhérent au club la saison dernière</label>
 
       <div className="grid gap-2" role="radiogroup" aria-label={`Formule de la personne ${n}`}>
         <b className="text-sm">Quelle formule ? *</b>
-        {sorted.map((f) => { const on = m.formulaId === f.id; const p = fromPrice(f); return (
-          <label key={f.id} className={"flex cursor-pointer items-start gap-3 rounded border-2 p-3 " + (on ? "border-ink bg-champagne-soft" : "border-line bg-paper") + (fits(f) ? "" : " opacity-70")}>
+        {!ready && <p className="m-0 rounded border border-dashed border-stone bg-paper p-3 text-sm text-muted">Écris d'abord la date de naissance et choisis la classe : le site te montrera les formules auxquelles {m.firstName || "cette personne"} a droit.</p>}
+        {ready && !offered.length && <p role="status" className="m-0 rounded border border-[#c9ac00] bg-[#fff8d6] p-3 text-sm font-semibold text-[#5c4300]">Aucune formule n'est ouverte pour ce profil ({age} ans). Vérifie la date de naissance et la classe, ou écris au club{cfg.contactEmail ? ` : ${cfg.contactEmail}` : ""}.</p>}
+        {offered.map((f) => { const on = m.formulaId === f.id; const p = fromPrice(f); return (
+          <label key={f.id} className={"flex cursor-pointer items-start gap-3 rounded border-2 p-3 " + (on ? "border-ink bg-champagne-soft" : "border-line bg-paper")}>
             <input type="radio" name={`f${m.key}`} className="mt-1 size-5" checked={on} onChange={() => onChange({ formulaId: f.id, variantId: f.variants.length === 1 ? f.variants[0].id : "", slots: [] })} />
-            <span className="grid gap-0.5"><b>{f.name}{p > 0 && <span className="ml-2 font-normal text-muted">à partir de {euro(p)}</span>}</b>{f.desc && <span className="text-sm text-muted">{f.desc}</span>}{!fits(f) && age !== null && <span className="text-sm font-semibold text-[#8a5a1a]">Prévu pour les {f.ageMin} à {f.ageMax} ans (il / elle a {age} ans) : le club vérifiera.</span>}</span>
+            <span className="grid gap-0.5"><b>{f.name}{p > 0 && <span className="ml-2 font-normal text-muted">à partir de {euro(p)}</span>}</b>{f.desc && <span className="text-sm text-muted">{f.desc}</span>}</span>
           </label>); })}
       </div>
 

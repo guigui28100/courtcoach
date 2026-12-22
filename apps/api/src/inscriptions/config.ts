@@ -1,20 +1,55 @@
 // Inscriptions des adhérents : formules, tarifs, remises famille. Fichier SANS dépendance : copié tel quel dans apps/web/src/inscription.ts (garder les deux identiques).
 export interface Variant { id: string; label: string; price: number; count: number } // count = nombre de créneaux à choisir (0 = aucun)
 export interface Slot { id: string; label: string }
-export interface Formula { id: string; name: string; desc: string; ageMin: number; ageMax: number; variants: Variant[]; slots: Slot[]; slotsHelp: string }
+export interface Formula { id: string; name: string; desc: string; ageMin: number; ageMax: number; classes?: string[]; cats?: string[]; variants: Variant[]; slots: Slot[]; slotsHelp: string }
 export interface Question { id: string; label: string; required: boolean }
-export interface InscConfig { open: boolean; season: string; intro: string; rules: string; policy: string; discounts: number[]; payments: string[]; questions: Question[]; formulas: Formula[]; contactEmail: string }
+export interface InscConfig { open: boolean; season: string; refYear: number; intro: string; rules: string; policy: string; discounts: number[]; payments: string[]; questions: Question[]; formulas: Formula[]; contactEmail: string }
 export interface Line { formulaId: string; variantId: string; base: number; percent: number; final: number }
 
 export const MAX_MEMBERS = 8;
+// Classe ou situation de la personne (sert à n'ouvrir que les formules auxquelles elle a droit)
+export const CLASSES: { id: string; label: string; group: string }[] = [
+  { id: "mat", label: "Maternelle", group: "Enfant ou jeune scolarisé" },
+  ...["cp", "ce1", "ce2", "cm1", "cm2"].map((id) => ({ id, label: id.toUpperCase(), group: "Enfant ou jeune scolarisé" })),
+  ...[["6e", "6e"], ["5e", "5e"], ["4e", "4e"], ["3e", "3e"], ["2nde", "Seconde"], ["1ere", "Première"], ["term", "Terminale"]].map(([id, label]) => ({ id, label, group: "Enfant ou jeune scolarisé" })),
+  { id: "etu", label: "Étudiant(e)", group: "Autre situation" },
+  { id: "adulte", label: "Adulte (travail, retraite…)", group: "Autre situation" },
+];
+export const CLASS_IDS = CLASSES.map((c) => c.id);
+export const classLabel = (id: string) => CLASSES.find((c) => c.id === id)?.label ?? id;
+export const PRIMARY = ["cp", "ce1", "ce2", "cm1", "cm2"], COLLEGE_LYCEE = ["6e", "5e", "4e", "3e", "2nde", "1ere", "term"];
+// Catégories sportives du tennis (âge sportif = année de fin de saison moins année de naissance)
+export const CATS: { id: string; label: string; min: number; max: number }[] = [
+  { id: "u8", label: "7 ans et moins", min: 0, max: 7 },
+  { id: "8-10", label: "8/10 ans", min: 8, max: 10 },
+  { id: "11-12", label: "11/12 ans", min: 11, max: 12 },
+  { id: "13-14", label: "13/14 ans", min: 13, max: 14 },
+  { id: "15-16", label: "15/16 ans", min: 15, max: 16 },
+  { id: "17-18", label: "17/18 ans", min: 17, max: 18 },
+  { id: "19+", label: "19 ans et plus (adultes)", min: 19, max: 200 },
+];
+export const CAT_IDS = CATS.map((c) => c.id);
+export const catLabel = (id: string) => CATS.find((c) => c.id === id)?.label ?? id;
+// Année de fin de la saison en cours : de septembre à décembre c'est l'année suivante (saison 2026 / 2027 = 2027)
+export const defaultRefYear = (d = new Date()) => d.getFullYear() + (d.getMonth() >= 8 ? 1 : 0);
+export const sportAge = (birth: string, refYear: number) => refYear - Number(birth.slice(0, 4));
+export const catOf = (birth: string, refYear: number) => { const a = sportAge(birth, refYear); return CATS.find((c) => a >= c.min && a <= c.max)?.id ?? "19+"; };
+// Une formule est ouverte à une personne si son âge est dans la tranche, ET (si la formule les limite) sa classe et sa catégorie sportive en font partie
+export function eligible(f: Formula, age: number | null, classe: string, cat = ""): boolean {
+  if (age !== null && (age < f.ageMin || age > f.ageMax)) return false;
+  if (f.classes?.length && !f.classes.includes(classe)) return false;
+  if (f.cats?.length && !f.cats.includes(cat)) return false;
+  return true;
+}
 const DAYS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi"];
-const mk = (id: string, name: string, desc: string, ageMin: number, ageMax: number, variants: [string, number][], slots: [string, string][], slotsHelp = "") =>
-  ({ id, name, desc, ageMin, ageMax, variants: variants.map(([label, count], i) => ({ id: `v${i + 1}`, label, price: 0, count })), slots: slots.map(([i, label]) => ({ id: i, label })), slotsHelp }) as Formula;
+const mk = (id: string, name: string, desc: string, ageMin: number, ageMax: number, variants: [string, number][], slots: [string, string][], slotsHelp = "", classes?: string[], cats?: string[]) =>
+  ({ id, name, desc, ageMin, ageMax, ...(classes ? { classes } : {}), ...(cats ? { cats } : {}), variants: variants.map(([label, count], i) => ({ id: `v${i + 1}`, label, price: 0, count })), slots: slots.map(([i, label]) => ({ id: i, label })), slotsHelp }) as Formula;
 
 // Formules de départ (décrites par le coach) : les PRIX sont à écrire par le coach, rien n'est inventé.
 export const DEFAULT_CONFIG: InscConfig = {
   open: false,
   season: "Saison 2026 / 2027",
+  refYear: 2027,
   intro: "Bienvenue au Tennis Club Houdan ! Choisis la formule de chaque personne de la famille. La 2e personne inscrite bénéficie de 15 % de réduction, la 3e et les suivantes de 20 %.",
   rules: "",
   policy: "Les informations demandées servent uniquement à gérer ton adhésion et à placer les joueurs dans les cours. Elles sont gardées par le club, ne sont données à personne d'autre et sont effacées au bout de 18 mois. Pour les corriger ou les faire effacer, écris au club.",
@@ -23,12 +58,14 @@ export const DEFAULT_CONFIG: InscConfig = {
   questions: [],
   contactEmail: "tennisclubhoudan@gmail.com",
   formulas: [
-    mk("loisir", "Adhésion loisir (sans cours)", "Pour jouer librement sur les courts, sans cours collectif.", 0, 120, [["Adhésion annuelle", 0]], []),
+    mk("loisir", "Adhésion loisir adulte (sans cours)", "Pour jouer librement sur les courts, sans cours collectif.", 18, 120, [["Adhésion annuelle", 0]], [], "", ["adulte"]),
+    mk("jeune", "Cotisation jeune de moins de 18 ans (sans cours)", "Pour jouer librement sur les courts, sans cours collectif.", 0, 17, [["Adhésion annuelle", 0]], []),
+    mk("etu", "Cotisation étudiant (sans cours)", "Tarif étudiant, sans cours collectif.", 16, 35, [["Adhésion annuelle", 0]], [], "", ["etu"]),
     mk("baby", "Baby tennis · 2 à 4 ans", "Découverte du tennis par le jeu, séances d'1 heure.", 2, 4, [["1 séance d'1 h par semaine", 1], ["2 séances d'1 h par semaine", 2]], [["mer", "Mercredi"], ["sam", "Samedi"]], "Choisis le jour du cours."),
-    mk("ecole1", "Nouvelle école de tennis · CP au CM2", "Cours collectifs du mercredi matin et / ou du samedi matin.", 5, 11, [["1 cours par semaine", 1], ["2 cours par semaine", 2]], [["mer", "Mercredi matin"], ["sam", "Samedi matin"]], "Choisis le jour du cours."),
-    mk("ecole2", "École de tennis · 6e à la terminale", "Cours collectif le mercredi, à partir de 13 h jusqu'à 19 h (horaire précis selon le groupe).", 11, 18, [["1 cours par semaine", 1]], [["mer", "Mercredi après-midi (13 h – 19 h)"]]),
-    mk("compet", "Cours compétition jeunes · 5 à 17 ans", "1, 2 ou 3 entraînements par semaine, du lundi au vendredi. Entraînement physique obligatoire en plus.", 5, 17, [["1 fois par semaine", 1], ["2 fois par semaine", 2], ["3 fois par semaine", 3]], [...DAYS.map((d, i) => [`j${i + 1}`, i === 2 ? `${d} (horaire à préciser)` : `${d} 17 h 30 – 19 h`] as [string, string])], "Choisis les jours d'entraînement."),
-    mk("adulte", "Cours adultes", "1 h 30 de cours, 1 ou 2 fois par semaine, le soir du lundi au vendredi.", 18, 120, [["1 cours d'1 h 30 par semaine", 1], ["2 cours d'1 h 30 par semaine", 2]], [...DAYS.flatMap((d, i) => [[`d${i + 1}a`, `${d} 19 h – 20 h 30`], [`d${i + 1}b`, `${d} 20 h 30 – 22 h`]] as [string, string][])], "Choisis tes créneaux."),
+    mk("ecole1", "Nouvelle école de tennis · CP au CM2", "Cours collectifs du mercredi matin et / ou du samedi matin.", 5, 12, [["1 cours par semaine", 1], ["2 cours par semaine", 2]], [["mer", "Mercredi matin"], ["sam", "Samedi matin"]], "Choisis le jour du cours.", PRIMARY),
+    mk("ecole2", "École de tennis · 6e à la terminale", "Cours collectif le mercredi, à partir de 13 h jusqu'à 19 h (horaire précis selon le groupe).", 10, 19, [["1 cours par semaine", 1]], [["mer", "Mercredi après-midi (13 h – 19 h)"]], "", COLLEGE_LYCEE),
+    mk("compet", "Cours compétition jeunes · 5 à 17 ans", "1, 2 ou 3 entraînements par semaine, du lundi au vendredi. Entraînement physique obligatoire en plus.", 5, 18, [["1 fois par semaine", 1], ["2 fois par semaine", 2], ["3 fois par semaine", 3]], [...DAYS.map((d, i) => [`j${i + 1}`, i === 2 ? `${d} (horaire à préciser)` : `${d} 17 h 30 – 19 h`] as [string, string])], "Choisis les jours d'entraînement.", undefined, ["u8", "8-10", "11-12", "13-14", "15-16", "17-18"]),
+    mk("adulte", "Cours adultes", "1 h 30 de cours, 1 ou 2 fois par semaine, le soir du lundi au vendredi.", 18, 120, [["1 cours d'1 h 30 par semaine", 1], ["2 cours d'1 h 30 par semaine", 2]], [...DAYS.flatMap((d, i) => [[`d${i + 1}a`, `${d} 19 h – 20 h 30`], [`d${i + 1}b`, `${d} 20 h 30 – 22 h`]] as [string, string][])], "Choisis tes créneaux.", ["adulte", "etu"]),
   ],
 };
 
@@ -46,7 +83,7 @@ export function cleanFormulas(raw: unknown): Formula[] {
     const variants = (Array.isArray(f?.variants) ? f.variants : []).slice(0, 8).map((v: any, j: number) => { let id = slug(str(v?.id, 24)) || `v${j + 1}`; while (vs.has(id)) id += "x"; vs.add(id); return { id, label: str(v?.label, 80) || `Option ${j + 1}`, price: num(v?.price, 0, 5000), count: num(v?.count, 0, 5) }; });
     const slots = (Array.isArray(f?.slots) ? f.slots : []).slice(0, 40).map((s: any, j: number) => { let id = slug(str(s?.id, 24)) || `c${j + 1}`; while (ss.has(id)) id += "x"; ss.add(id); return { id, label: str(s?.label, 80) || `Créneau ${j + 1}` }; });
     const ageMin = num(f?.ageMin, 0, 120), ageMax = num(f?.ageMax, 0, 120, 120);
-    return { id: uid(f?.id, `f${i + 1}`), name: str(f?.name, 80) || `Formule ${i + 1}`, desc: str(f?.desc, 300), ageMin: Math.min(ageMin, ageMax), ageMax: Math.max(ageMin, ageMax), variants: variants.length ? variants : [{ id: "v1", label: "Adhésion", price: 0, count: 0 }], slots, slotsHelp: str(f?.slotsHelp, 120) };
+    return { id: uid(f?.id, `f${i + 1}`), name: str(f?.name, 80) || `Formule ${i + 1}`, desc: str(f?.desc, 300), ageMin: Math.min(ageMin, ageMax), ageMax: Math.max(ageMin, ageMax), classes: [...new Set((Array.isArray(f?.classes) ? f.classes : []).map((c: unknown) => str(c, 12)).filter((c: string) => CLASS_IDS.includes(c)))] as string[], cats: [...new Set((Array.isArray(f?.cats) ? f.cats : []).map((c: unknown) => str(c, 8)).filter((c: string) => CAT_IDS.includes(c)))] as string[], variants: variants.length ? variants : [{ id: "v1", label: "Adhésion", price: 0, count: 0 }], slots, slotsHelp: str(f?.slotsHelp, 120) };
   });
 }
 
@@ -58,7 +95,7 @@ export function cleanConfig(raw: unknown): InscConfig {
   while (d.length < 3) d.push(d[d.length - 1] ?? 0); d[0] = 0;
   const qs = new Set<string>();
   return {
-    open: o.open === true, season: str(o.season, 60) || "Saison", intro: str(o.intro, 1200), rules: str(o.rules, 3000), policy: str(o.policy, 1500) || DEFAULT_CONFIG.policy,
+    open: o.open === true, season: str(o.season, 60) || "Saison", refYear: num(o.refYear, 2000, 2100, defaultRefYear()), intro: str(o.intro, 1200), rules: str(o.rules, 3000), policy: str(o.policy, 1500) || DEFAULT_CONFIG.policy,
     discounts: d, payments: (Array.isArray(o.payments) ? o.payments : []).slice(0, 8).map((p: unknown) => str(p, 60)).filter(Boolean),
     questions: (Array.isArray(o.questions) ? o.questions : []).slice(0, 8).map((q: any, i: number) => { let id = slug(str(q?.id, 24)) || `q${i + 1}`; while (qs.has(id)) id += "x"; qs.add(id); return { id, label: str(q?.label, 120), required: q?.required === true }; }).filter((q: Question) => q.label),
     formulas: formulas.length ? formulas : DEFAULT_CONFIG.formulas, contactEmail: str(o.contactEmail, 120),
