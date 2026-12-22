@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Route, Routes, useParams } from "react-router-dom";
+import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import { BackLink, Notice, Skeleton } from "./components/ui";
 import { useAuth } from "./auth";
 import { Guard } from "./components/Guard";
@@ -25,6 +25,9 @@ const Authorization = named(() => import("./pages/Static"), "Authorization");
 const Bulletin = lazy(() => import("./pages/Bulletin"));
 const PlanningProfsPage = lazy(() => import("./pages/PlanningProfs"));
 const StagePage = lazy(() => import("./pages/Stage"));
+const InscriptionPage = lazy(() => import("./pages/Inscription"));
+const Formulaires = lazy(() => import("./pages/Formulaires"));
+const FormPublic = lazy(() => import("./pages/FormPublic"));
 const TournoiPage = lazy(() => import("./pages/Tournoi"));
 const TournamentReportPrint = lazy(() => import("./pages/TournamentReportPrint"));
 const TrainerPreview = lazy(() => import("./pages/TrainerPreview"));
@@ -67,6 +70,10 @@ export default function App() {
         <Route path="/coach/centre/:id/bilan-tournoi/:rid" element={<Guard roles={["COACH"]}><TournamentReportPrint /></Guard>} />
         <Route path="/coach/centre/:id/bulletin/:season/:t" element={<Guard roles={["COACH", "TRAINER"]}><Bulletin /></Guard>} />
         <Route path="/coach/adultes/apercu-prof" element={<Guard roles={["COACH"]}><ProfSpace preview /></Guard>} />
+        <Route path="/inscription" element={<InscriptionPage />} />
+        <Route path="/f/:slug" element={<FormPublic />} />
+        <Route path="/coach/formulaires" element={<Guard roles={["COACH"]}><Formulaires /></Guard>} />
+        <Route path="/coach/inscriptions" element={<Navigate to="/coach/formulaires" replace />} />
         <Route path="/coach/stage" element={<Guard roles={["COACH"]}><StagePage /></Guard>} />
         <Route path="/coach/planning-profs" element={<Guard roles={["COACH"]}><PlanningProfsPage /></Guard>} />
         <Route path="/match-direct" element={<Guard roles={["COACH", "TRAINER", "GUARDIAN"]}><MatchLivePage /></Guard>} />

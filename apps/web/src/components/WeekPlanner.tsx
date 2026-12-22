@@ -213,6 +213,16 @@ export function WeekPlanner({ id, name }: { id: string; name: string }) {
           {kindOf(drag.kind)!.label} · {dur(drag.kind)}{preview ? ` · ${hm(preview.start)} – ${hm(preview.end)}` : ""}
         </div>
       )}
+      {ready && (() => {
+        const sum = (k?: CourseKind) => blocks.filter((b) => (k ? b.kind === k : true)).reduce((t, b) => t + (b.end - b.start), 0);
+        const n = (m: number) => `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, "0")}` : ""}`;
+        return (
+          <div className="rounded border-2 border-line bg-white p-3" aria-label={`Heures de ${name} par semaine`}>
+            <p className="m-0 text-sm font-semibold">Heures de cours au club par semaine : <b>{n(sum())}</b> ({blocks.length} cours)</p>
+            <p className="m-0 mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">{KINDS.map((t) => <span key={t.k}><span aria-hidden="true" className="mr-1 inline-block size-2.5 rounded-sm align-middle" style={{ background: t.bg }} />{t.label} : {n(sum(t.k))}</span>)}</p>
+          </div>
+        );
+      })()}
       <div className="flex flex-wrap items-center gap-3">
         <button className="btn-ink" disabled={!ready || !dirty} onClick={save}>Enregistrer le planning</button>
         {dirty && <span className="text-sm font-semibold text-[#8a6200]">● Modifications pas encore enregistrées</span>}

@@ -14,6 +14,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: "/coach/centre", label: "Jeunes · Centre de compétition", short: "Jeunes", icon: "users" },
     { to: "/coach/prof", label: "Ton agenda", short: "Agenda", icon: "cal" },
     { to: "/coach/planning-profs", label: "Planning des profs", short: "Profs", icon: "users" },
+    { to: "/coach/formulaires", label: "Formulaires", short: "Formulaires", icon: "book" },
     { to: "/coach/stage", label: "Stage · présences", short: "Stage", icon: "cal" },
     { to: "/progression", label: "Mes cours", short: "Cours", icon: "book" },
     { to: "/match-direct", label: "Analyse de match", short: "Analyse", icon: "star" },

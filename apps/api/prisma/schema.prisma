@@ -711,3 +711,38 @@ model PosterPhoto {
   data      Bytes
   createdAt DateTime    @default(now())
 }
+
+// Inscriptions des adhérents envoyées par le formulaire public (données de familles, dont des mineurs) : lues par le COACH seul, effacées 18 mois après.
+model Registration {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  status    String   @default("NEW") // NEW | CONFIRMED | PLACED | CANCELLED
+  note      String   @default("")
+  total     Float    @default(0)
+  data      Json
+
+  @@index([createdAt])
+}
+
+// Formulaires libres du coach (stages, animations…) et réponses des familles : lus par le COACH seul, réponses effacées 18 mois après.
+model CustomForm {
+  id        String         @id @default(cuid())
+  slug      String         @unique
+  config    Json
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  responses FormResponse[]
+}
+
+model FormResponse {
+  id        String     @id @default(cuid())
+  formId    String
+  form      CustomForm @relation(fields: [formId], references: [id], onDelete: Cascade)
+  createdAt DateTime   @default(now())
+  status    String     @default("NEW")
+  note      String     @default("")
+  total     Float      @default(0)
+  data      Json
+
+  @@index([formId, createdAt])
+}
