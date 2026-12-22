@@ -36,17 +36,24 @@ const slug = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().replace(/[ \t]+/g, " ").slice(0, max) : "");
 const num = (v: unknown, min: number, max: number, def = 0) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def; };
 
-// Nettoie une configuration reçue du site (rien n'est gardé tel quel)
-export function cleanConfig(raw: unknown): InscConfig {
-  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, any>;
+
+// Nettoie une liste de formules (utilisée par les inscriptions et par les formulaires libres)
+export function cleanFormulas(raw: unknown): Formula[] {
+  const o = { formulas: raw };
   const seen = new Set<string>(); const uid = (v: unknown, fb: string) => { let id = slug(str(v, 24)) || fb; while (seen.has(id)) id += "x"; seen.add(id); return id.slice(0, 24); };
-  const formulas: Formula[] = (Array.isArray(o.formulas) ? o.formulas : []).slice(0, 20).map((f: any, i: number) => {
+  return (Array.isArray(o.formulas) ? o.formulas : []).slice(0, 20).map((f: any, i: number) => {
     const vs = new Set<string>(), ss = new Set<string>();
     const variants = (Array.isArray(f?.variants) ? f.variants : []).slice(0, 8).map((v: any, j: number) => { let id = slug(str(v?.id, 24)) || `v${j + 1}`; while (vs.has(id)) id += "x"; vs.add(id); return { id, label: str(v?.label, 80) || `Option ${j + 1}`, price: num(v?.price, 0, 5000), count: num(v?.count, 0, 5) }; });
     const slots = (Array.isArray(f?.slots) ? f.slots : []).slice(0, 40).map((s: any, j: number) => { let id = slug(str(s?.id, 24)) || `c${j + 1}`; while (ss.has(id)) id += "x"; ss.add(id); return { id, label: str(s?.label, 80) || `Créneau ${j + 1}` }; });
     const ageMin = num(f?.ageMin, 0, 120), ageMax = num(f?.ageMax, 0, 120, 120);
     return { id: uid(f?.id, `f${i + 1}`), name: str(f?.name, 80) || `Formule ${i + 1}`, desc: str(f?.desc, 300), ageMin: Math.min(ageMin, ageMax), ageMax: Math.max(ageMin, ageMax), variants: variants.length ? variants : [{ id: "v1", label: "Adhésion", price: 0, count: 0 }], slots, slotsHelp: str(f?.slotsHelp, 120) };
   });
+}
+
+// Nettoie une configuration reçue du site (rien n'est gardé tel quel)
+export function cleanConfig(raw: unknown): InscConfig {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, any>;
+  const formulas = cleanFormulas(o.formulas);
   const d = (Array.isArray(o.discounts) ? o.discounts : [0, 15, 20]).slice(0, 3).map((x: unknown) => num(x, 0, 100));
   while (d.length < 3) d.push(d[d.length - 1] ?? 0); d[0] = 0;
   const qs = new Set<string>();
@@ -69,3 +76,44 @@ export function priceLines(cfg: InscConfig, picks: { formulaId: string; variantI
 export const totalOf = (lines: Line[]) => Math.round(lines.reduce((t, l) => t + l.final, 0) * 100) / 100;
 export const euro = (n: number) => `${(Math.round(n * 100) / 100).toLocaleString("fr-FR")} €`;
 export const ageAt = (birth: string, ref = new Date()) => { const b = new Date(birth + "T12:00:00"); let a = ref.getFullYear() - b.getFullYear(); if (ref.getMonth() < b.getMonth() || (ref.getMonth() === b.getMonth() && ref.getDate() < b.getDate())) a--; return a; };
+
+// ───── Formulaires libres (stages, animations…) : le coach décide de tout
+export type FieldType = "text" | "longtext" | "number" | "date" | "select" | "multi" | "yesno" | "info";
+export const FIELD_TYPES: FieldType[] = ["text", "longtext", "number", "date", "select", "multi", "yesno", "info"];
+export interface FField { id: string; label: string; type: FieldType; required: boolean; options: string[]; help: string }
+export interface FormConfig {
+  open: boolean; title: string; intro: string; closeDate: string; maxResponses: number; thanks: string;
+  participants: boolean; maxParticipants: number; askBirth: boolean; askAddress: boolean;
+  formulasTitle: string; formulas: Formula[]; discounts: number[];
+  personFields: FField[]; globalFields: FField[]; payments: string[]; rules: string; policy: string; imageConsent: boolean; contactEmail: string;
+}
+export const FORM_TEMPLATES = ["vierge", "stage", "animation"] as const;
+const DAYS5 = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi"].map((d, i) => ({ id: `j${i + 1}`, label: d }));
+const f = (id: string, label: string, type: FieldType, required = false, options: string[] = [], help = ""): FField => ({ id, label, type, required, options, help });
+export function formTemplate(kind: string, title: string): FormConfig {
+  const base: FormConfig = { open: false, title, intro: "", closeDate: "", maxResponses: 0, thanks: "Merci ! Le club te recontactera pour confirmer ton inscription.", participants: true, maxParticipants: 6, askBirth: true, askAddress: false, formulasTitle: "Quelle formule ?", formulas: [], discounts: [0, 0, 0], personFields: [], globalFields: [], payments: ["Chèque", "Espèces", "Virement", "À voir avec le club"], rules: "", policy: DEFAULT_CONFIG.policy, imageConsent: true, contactEmail: DEFAULT_CONFIG.contactEmail };
+  if (kind === "stage") return { ...base, intro: "Inscris ton enfant (ou toi) au stage. Choisis la formule puis les jours.", personFields: [f("niveau", "Niveau ou classement", "text"), f("taille", "Taille de vêtement", "select", false, ["6 ans", "8 ans", "10 ans", "12 ans", "14 ans", "S", "M", "L"]), f("remarques", "Allergies, remarques utiles", "longtext")], formulas: [
+    { id: "semaine", name: "Stage de la semaine", desc: "Tous les jours du stage.", ageMin: 0, ageMax: 120, variants: [{ id: "v1", label: "Semaine complète", price: 0, count: 0 }], slots: [], slotsHelp: "" },
+    { id: "jour", name: "À la journée", desc: "Tu choisis tes journées.", ageMin: 0, ageMax: 120, variants: [1, 2, 3, 4].map((n) => ({ id: `v${n}`, label: `${n} journée${n > 1 ? "s" : ""}`, price: 0, count: n })), slots: DAYS5, slotsHelp: "Choisis les journées" }] };
+  if (kind === "animation") return { ...base, askBirth: false, intro: "Inscris-toi à l'animation du club.", personFields: [f("remarques", "Une remarque ?", "longtext")], payments: [], formulas: [{ id: "participation", name: "Participation", desc: "", ageMin: 0, ageMax: 120, variants: [{ id: "v1", label: "Adulte", price: 0, count: 0 }, { id: "v2", label: "Enfant", price: 0, count: 0 }], slots: [], slotsHelp: "" }] };
+  return { ...base, formulas: [] };
+}
+const cleanField = (x: any, i: number, used: Set<string>): FField | null => {
+  const type: FieldType = FIELD_TYPES.includes(x?.type) ? x.type : "text"; const label = str(x?.label, 160); if (!label) return null;
+  let id = slug(str(x?.id, 24)) || `q${i + 1}`; while (used.has(id)) id += "x"; used.add(id);
+  const options = type === "select" || type === "multi" ? [...new Set((Array.isArray(x?.options) ? x.options : []).slice(0, 30).map((o: unknown) => str(o, 80)).filter(Boolean))] as string[] : [];
+  return { id, label, type, required: type !== "info" && x?.required === true, options, help: str(x?.help, 200) };
+};
+export function cleanForm(raw: unknown): FormConfig {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, any>;
+  const fields = (v: unknown, max: number) => { const used = new Set<string>(); return (Array.isArray(v) ? v : []).slice(0, max).map((x, i) => cleanField(x, i, used)).filter(Boolean) as FField[]; };
+  const d = (Array.isArray(o.discounts) ? o.discounts : [0, 0, 0]).slice(0, 3).map((x: unknown) => num(x, 0, 100)); while (d.length < 3) d.push(d[d.length - 1] ?? 0); d[0] = 0;
+  const closeDate = /^\d{4}-\d{2}-\d{2}$/.test(str(o.closeDate, 10)) ? str(o.closeDate, 10) : "";
+  return {
+    open: o.open === true, title: str(o.title, 100) || "Formulaire", intro: str(o.intro, 1500), closeDate, maxResponses: num(o.maxResponses, 0, 5000), thanks: str(o.thanks, 600) || "Merci !",
+    participants: o.participants !== false, maxParticipants: num(o.maxParticipants, 1, MAX_MEMBERS, 6), askBirth: o.askBirth === true, askAddress: o.askAddress === true,
+    formulasTitle: str(o.formulasTitle, 80) || "Quelle formule ?", formulas: cleanFormulas(o.formulas).slice(0, 12), discounts: d,
+    personFields: fields(o.personFields, 15), globalFields: fields(o.globalFields, 10), payments: (Array.isArray(o.payments) ? o.payments : []).slice(0, 8).map((p: unknown) => str(p, 60)).filter(Boolean),
+    rules: str(o.rules, 3000), policy: str(o.policy, 1500) || DEFAULT_CONFIG.policy, imageConsent: o.imageConsent !== false, contactEmail: str(o.contactEmail, 120),
+  };
+}

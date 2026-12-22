@@ -42,8 +42,8 @@ describe("Matrice des droits de toutes les routes", () => {
   it("liste exactement les routes publiques attendues (rien d'autre n'est ouvert sans connexion)", () => {
     const pub = routes.filter((r) => r.pub).map((r) => `${r.method} ${r.url}`).sort();
     expect(pub).toEqual([
-      "get /api/auth/invitations/x", "get /api/cron/purge", "get /api/health", "get /api/inscriptions/config", "get /api/setup/status",
-      "post /api/inscriptions",
+      "get /api/auth/invitations/x", "get /api/cron/purge", "get /api/health", "get /api/forms/public/x", "get /api/inscriptions/config", "get /api/setup/status",
+      "post /api/forms/public/x", "post /api/inscriptions",
       "post /api/auth/invitations/accept", "post /api/auth/login", "post /api/auth/logout", "post /api/auth/refresh", "post /api/auth/signup", "post /api/setup/coach",
     ].sort());
     expect(routes.length).toBeGreaterThan(50);

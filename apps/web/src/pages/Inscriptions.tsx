@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import { del, get, patch, put } from "../api";
-import { Empty, Err, Field, Page, PageHead, Skeleton, TabsBar } from "../components/ui";
+import { Empty, Err, Field, Skeleton } from "../components/ui";
+import { FormulasEditor } from "../components/FormulasEditor";
 import { PrintHost } from "../components/ProgressionViews";
 import { download } from "../clubExport";
 import { ageAt, euro, Formula, InscConfig, Line } from "../inscription";
@@ -15,24 +16,22 @@ const csv = (head: string[], rows: (string | number)[][]) => "\ufeff" + [head, .
 const dmy = (iso: string) => iso ? iso.split("-").reverse().join("/") : "";
 const today = () => new Date().toISOString().slice(0, 10);
 
-export default function InscriptionsPage() {
+export default function InscriptionsPanel() {
   const [tab, setTab] = useState("recues");
   const [cfg, setCfg] = useState<InscConfig | null>(null); const [regs, setRegs] = useState<Reg[]>([]); const [err, setErr] = useState("");
   const load = () => get<{ config: InscConfig; registrations: Reg[] }>("/inscriptions/admin").then((r) => { setCfg(r.config); setRegs(r.registrations); }).catch((e) => setErr((e as Error).message));
   useEffect(() => { load(); }, []);
-  if (!cfg) return err ? <Page><Err msg={err} /></Page> : <Skeleton />;
+  if (!cfg) return err ? <Err msg={err} /> : <Skeleton />;
   const news = regs.filter((r) => r.status === "NEW").length;
+  const tabs: [string, string][] = [["recues", `Reçues${news ? ` (${news} nouvelles)` : ""}`], ["formules", "Formules et tarifs"], ["lien", "Lien du formulaire"]];
   return (
-    <>
-      <PageHead eyebrow="Adhérents" title="Inscriptions" />
-      <TabsBar label="Inscriptions" active={tab} onChange={setTab} tabs={[["recues", "Reçues", news], ["formules", "Formules et tarifs"], ["lien", "Lien du formulaire"]]} />
-      <Page>
-        <Err msg={err} />
-        {tab === "recues" && <Received cfg={cfg} regs={regs} reload={load} />}
-        {tab === "formules" && <Editor cfg={cfg} onSaved={(c) => { setCfg(c); }} />}
-        {tab === "lien" && <LinkTab cfg={cfg} onSaved={setCfg} />}
-      </Page>
-    </>
+    <div className="grid gap-4">
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Inscriptions des adhérents">{tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={"min-h-10 rounded-full border-2 px-4 text-sm font-semibold " + (tab === k ? "border-ink bg-ink text-white" : "border-line bg-white")}>{l}</button>)}</div>
+      <Err msg={err} />
+      {tab === "recues" && <Received cfg={cfg} regs={regs} reload={load} />}
+      {tab === "formules" && <Editor cfg={cfg} onSaved={(c) => { setCfg(c); }} />}
+      {tab === "lien" && <LinkTab cfg={cfg} onSaved={setCfg} />}
+    </div>
   );
 }
 
@@ -107,7 +106,6 @@ function Received({ cfg, regs, reload }: { cfg: InscConfig; regs: Reg[]; reload:
 function Editor({ cfg, onSaved }: { cfg: InscConfig; onSaved: (c: InscConfig) => void }) {
   const [c, setC] = useState<InscConfig>(cfg); const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null); const [dirty, setDirty] = useState(false);
   const ch = (p: Partial<InscConfig>) => { setC((x) => ({ ...x, ...p })); setDirty(true); };
-  const chF = (i: number, p: Partial<Formula>) => ch({ formulas: c.formulas.map((f, k) => (k === i ? { ...f, ...p } : f)) });
   const newId = (pre: string) => pre + Math.random().toString(36).slice(2, 7);
   async function save() { setMsg(null); try { const r = await put<InscConfig>("/inscriptions/admin/config", { data: c }); setC(r); onSaved(r); setDirty(false); setMsg({ ok: true, t: "Enregistré." }); } catch (e) { setMsg({ ok: false, t: (e as Error).message }); } }
   return (
@@ -130,21 +128,7 @@ function Editor({ cfg, onSaved }: { cfg: InscConfig; onSaved: (c: InscConfig) =>
 
       <h2 className="m-0 text-xl">Les formules et leurs tarifs</h2>
       <p className="m-0 text-sm text-muted">Écris le prix de chaque option (en euros, sans centimes). Une option à 0 € s'affiche « tarif à confirmer ». « Créneaux à choisir » = combien de jours / horaires la personne doit cocher.</p>
-      {c.formulas.map((f, i) => (
-        <div key={f.id} className="grid gap-3 rounded border-2 border-line bg-white p-4">
-          <div className="grid gap-3 sm:grid-cols-[1fr_6rem_6rem]"><Field label="Nom de la formule" id={`f${i}-n`}><input id={`f${i}-n`} className="input" value={f.name} onChange={(e) => chF(i, { name: e.target.value })} /></Field><Field label="Âge min" id={`f${i}-a`}><input id={`f${i}-a`} type="number" min={0} className="input" value={f.ageMin} onChange={(e) => chF(i, { ageMin: Number(e.target.value) })} /></Field><Field label="Âge max" id={`f${i}-b`}><input id={`f${i}-b`} type="number" min={0} className="input" value={f.ageMax} onChange={(e) => chF(i, { ageMax: Number(e.target.value) })} /></Field></div>
-          <Field label="Description" id={`f${i}-d`}><input id={`f${i}-d`} className="input" value={f.desc} onChange={(e) => chF(i, { desc: e.target.value })} /></Field>
-          <div className="grid gap-2"><b className="text-sm">Options et prix</b>
-            {f.variants.map((v, j) => <div key={v.id} className="grid gap-2 sm:grid-cols-[1fr_7rem_7rem_auto]"><input aria-label="Nom de l'option" className="input" value={v.label} onChange={(e) => chF(i, { variants: f.variants.map((x, k) => (k === j ? { ...x, label: e.target.value } : x)) })} /><label className="flex items-center gap-1 text-sm">Prix € <input aria-label="Prix en euros" type="number" min={0} className="input" value={v.price} onChange={(e) => chF(i, { variants: f.variants.map((x, k) => (k === j ? { ...x, price: Number(e.target.value) } : x)) })} /></label><label className="flex items-center gap-1 text-sm">Créneaux à choisir <input aria-label="Créneaux à choisir" type="number" min={0} max={5} className="input" value={v.count} onChange={(e) => chF(i, { variants: f.variants.map((x, k) => (k === j ? { ...x, count: Number(e.target.value) } : x)) })} /></label><button className="btn-outline btn-sm" disabled={f.variants.length < 2} onClick={() => chF(i, { variants: f.variants.filter((_, k) => k !== j) })}>Retirer</button></div>)}
-            {f.variants.length < 8 && <button className="btn-outline btn-sm justify-self-start" onClick={() => chF(i, { variants: [...f.variants, { id: newId("v"), label: "", price: 0, count: 0 }] })}>＋ Ajouter une option</button>}
-          </div>
-          <div className="grid gap-2"><b className="text-sm">Créneaux proposés (jours et horaires)</b>
-            <div className="flex flex-wrap gap-2">{f.slots.map((s, j) => <span key={s.id} className="flex items-center gap-1 rounded border border-line bg-paper p-1"><input aria-label={`Créneau ${j + 1}`} className="input min-h-9 w-56" value={s.label} onChange={(e) => chF(i, { slots: f.slots.map((x, k) => (k === j ? { ...x, label: e.target.value } : x)) })} /><button type="button" aria-label="Retirer ce créneau" className="btn-outline btn-sm" onClick={() => chF(i, { slots: f.slots.filter((_, k) => k !== j) })}>✕</button></span>)}</div>
-            {f.slots.length < 40 && <button className="btn-outline btn-sm justify-self-start" onClick={() => chF(i, { slots: [...f.slots, { id: newId("c"), label: "" }] })}>＋ Ajouter un créneau</button>}
-          </div>
-          <div className="flex justify-end"><button className="btn-danger btn-sm" onClick={() => { if (window.confirm(`Retirer la formule « ${f.name} » ?`)) ch({ formulas: c.formulas.filter((_, k) => k !== i) }); }}>Retirer cette formule</button></div>
-        </div>))}
-      {c.formulas.length < 20 && <button className="btn-outline justify-self-start" onClick={() => ch({ formulas: [...c.formulas, { id: newId("f"), name: "Nouvelle formule", desc: "", ageMin: 0, ageMax: 120, variants: [{ id: newId("v"), label: "Adhésion", price: 0, count: 0 }], slots: [], slotsHelp: "" }] })}>＋ Ajouter une formule</button>}
+      <FormulasEditor formulas={c.formulas} onChange={(formulas) => ch({ formulas })} />
       <p className="m-0 text-xs text-muted">Pense à enregistrer après chaque changement : les familles voient tout de suite la nouvelle version.</p>
     </section>
   );
