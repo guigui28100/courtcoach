@@ -4,7 +4,7 @@ import request from "supertest";
 import { Role } from "@prisma/client";
 import { createApp } from "../src/app.factory";
 import { PrismaService } from "../src/prisma/prisma.service";
-import { DEFAULT_CONFIG, priceLines } from "../src/inscriptions/config";
+import { DEFAULT_CONFIG, priceLines, totalOf } from "../src/inscriptions/config";
 
 process.env.NODE_ENV = "test";
 process.env.WEB_ORIGIN = "http://localhost:5173";
@@ -26,14 +26,19 @@ describe("Inscriptions des adhérents", () => {
   });
   afterAll(async () => { await clean(); await app.close(); });
 
-  const member = (over: Record<string, unknown> = {}) => ({ firstName: "Zoé", lastName: "Test", birthDate: "2016-05-04", classe: "cp", sex: "F", isNew: true, formulaId: "ecole1", variantId: "v1", slots: ["mer"], ...over });
+  const member = (over: Record<string, unknown> = {}) => ({ firstName: "Zoé", lastName: "Test", birthDate: "2018-05-04", classe: "cp", sex: "F", isNew: true, formulaId: "ecole1", variantId: "v1", slots: ["mer"], ...over });
   const body = (members: unknown[], over: Record<string, unknown> = {}) => ({ data: { contact: { firstName: "Parent", lastName: "Test", email: "parent@exemple.fr", phone: "06 12 34 56 78", address: "1 rue du Club", postalCode: "78550", city: "Houdan" }, members, consent: { rules: true, policy: true }, ...over } });
 
-  it("le calcul des remises : la formule la plus chère paie plein tarif, puis 15 %, puis 20 %", () => {
+  it("le calcul des remises : la formule la plus chère paie plein tarif, puis 15 % (2e et 3e), puis 25 % (4e et suivantes)", () => {
     const cfg = { ...DEFAULT_CONFIG, formulas: DEFAULT_CONFIG.formulas.map((f) => ({ ...f, variants: f.variants.map((v) => ({ ...v, price: f.id === "adulte" ? 300 : f.id === "ecole1" ? 200 : 100 })) })) };
     const l = priceLines(cfg, [{ formulaId: "ecole1", variantId: "v1" }, { formulaId: "adulte", variantId: "v1" }, { formulaId: "loisir", variantId: "v1" }, { formulaId: "baby", variantId: "v1" }]);
-    expect(l.map((x) => x.percent)).toEqual([15, 0, 20, 20]);
-    expect(l.map((x) => x.final)).toEqual([170, 300, 80, 80]);
+    expect(l.map((x) => x.percent)).toEqual([15, 0, 15, 25]);
+    expect(l.map((x) => x.final)).toEqual([170, 300, 85, 75]);
+    // exemple du club : 600 + 350 + 420 + 210 → 600 plein tarif, 420 et 350 à −15 %, 210 à −25 %
+    const c2 = { ...DEFAULT_CONFIG };
+    const ex = priceLines(c2, [{ formulaId: "adulte", variantId: "v1" }, { formulaId: "ecole2", variantId: "v1" }, { formulaId: "ecole2", variantId: "v2" }, { formulaId: "baby", variantId: "v1" }]);
+    expect(ex.map((x) => x.base)).toEqual([600, 350, 420, 210]); expect(ex.map((x) => x.percent)).toEqual([0, 15, 15, 25]);
+    expect(totalOf(ex)).toBe(600 + 297.5 + 357 + 157.5);
   });
 
   it("fermé par défaut : refus tant que le coach n'a pas ouvert les inscriptions", async () => {
@@ -68,8 +73,13 @@ describe("Inscriptions des adhérents", () => {
     const a = { answers: { taille: "8 ans" } };
     await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...a, formulaId: "baby", slots: ["mer"], birthDate: "2010-01-01" })])).expect(400); // baby tennis pour un enfant de 15 ans
     await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...a, formulaId: "etu", variantId: "v1", slots: [], birthDate: "2000-01-01", classe: "adulte" })])).expect(400); // cotisation étudiant sans être étudiant
+    await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...a, formulaId: "adulte", variantId: "v1", slots: ["d1a"], birthDate: "2000-01-01", classe: "etu" })])).expect(400); // un étudiant n'a pas le tarif adulte
     await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...a, formulaId: "adulte", slots: ["d1a"], birthDate: "2014-01-01", classe: "cm2" })])).expect(400); // cours adultes pour un enfant
-    await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...a, formulaId: "ecole1", slots: ["mer"], birthDate: "2016-05-04", classe: "term" })])).expect(400); // école CP-CM2 pour un terminale
+    await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...a, formulaId: "ecole1", slots: ["mer"], birthDate: "2016-05-04", classe: "term" })])).expect(400); // école GS-CP pour un terminale
+    await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...a, formulaId: "ecole2", slots: ["mer"], birthDate: "2018-05-04", classe: "cp" })])).expect(400); // CE1-CM2 pour un CP
+    await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...a, formulaId: "baby", slots: ["mer"], birthDate: "2023-05-04", classe: "ms" })])).expect(201).then((r) => prisma.registration.deleteMany({ where: { id: r.body.id } })); // baby tennis pour une moyenne section
+    const stu = await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...a, formulaId: "adulte-etu", variantId: "v1", slots: ["d1a"], birthDate: "2000-01-01", classe: "etu" })])).expect(201); // tarif étudiant
+    await prisma.registration.deleteMany({ where: { id: stu.body.id } });
     await http().post("/api/inscriptions").set(ORIGIN).send(body([member(a)], { contact: { firstName: "P", lastName: "T", email: "p@exemple.fr", phone: "0612345678" } })).expect(400); // pas d'adresse
     const ok = await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...a, formulaId: "etu", variantId: "v1", slots: [], birthDate: "2005-01-01", classe: "etu" }), member({ ...a, formulaId: "jeune", variantId: "v1", slots: [], birthDate: "2012-01-01", classe: "5e" })])).expect(201);
     expect(ok.body.lines).toHaveLength(2);
@@ -88,9 +98,15 @@ describe("Inscriptions des adhérents", () => {
     const list = (await A.coach.get("/api/inscriptions/admin").set(ORIGIN).expect(200)).body.registrations;
     expect(list).toHaveLength(1); const id = list[0].id;
     await A.coach.patch(`/api/inscriptions/admin/${id}`).set(ORIGIN).send({ status: "PLACED", note: "Placé le mercredi" }).expect(200);
+    // le coach corrige un dossier : les prix sont recalculés (formule changée)
+    const cur = list[0].data; const fix = { contact: { ...cur.contact, city: "Bazainville" }, members: [{ ...cur.members[0], formulaId: "ecole2", variantId: "v2", slots: ["mer", "sam"] }] };
+    const done = await A.coach.put(`/api/inscriptions/admin/${id}/data`).set(ORIGIN).send({ data: fix }).expect(200);
+    expect(done.body.total).toBe(100);
+    expect((await prisma.registration.findUnique({ where: { id } }) as any).data.contact.city).toBe("Bazainville");
     for (const k of ["president", "bureau", "entraineur", "adulte", "parent"]) {
       await A[k].get("/api/inscriptions/admin").set(ORIGIN).expect(403);
       await A[k].put("/api/inscriptions/admin/config").set(ORIGIN).send({ data: {} }).expect(403);
+      await A[k].put(`/api/inscriptions/admin/${id}/data`).set(ORIGIN).send({ data: {} }).expect(403);
       await A[k].patch(`/api/inscriptions/admin/${id}`).set(ORIGIN).send({ status: "NEW" }).expect(403);
       await A[k].delete(`/api/inscriptions/admin/${id}`).set(ORIGIN).expect(403);
     }

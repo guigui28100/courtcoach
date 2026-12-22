@@ -4,7 +4,7 @@ import { Empty, Err, Field, Skeleton } from "../components/ui";
 import { FormulasEditor } from "../components/FormulasEditor";
 import { PrintHost } from "../components/ProgressionViews";
 import { download } from "../clubExport";
-import { ageAt, catLabel, classLabel, euro, Formula, InscConfig, Line } from "../inscription";
+import { ageAt, catLabel, CLASSES, classLabel, DEFAULT_CONFIG, euro, Formula, InscConfig, Line } from "../inscription";
 
 // Espace du coach : inscriptions des adhérents (reçues, formules et tarifs, lien du formulaire, exports pour faire le planning des cours)
 type Member = { firstName: string; lastName: string; birthDate: string; classe?: string; cat?: string; sex: string; isNew: boolean; licence: string; ranking: string; health: boolean; formulaId: string; variantId: string; slots: string[]; answers: Record<string, string> };
@@ -37,16 +37,16 @@ export default function InscriptionsPanel() {
 
 // ───── Reçues + exports
 function Received({ cfg, regs, reload }: { cfg: InscConfig; regs: Reg[]; reload: () => void }) {
-  const [filter, setFilter] = useState("ALL"); const [print, setPrint] = useState<ReactNode[] | null>(null); const [msg, setMsg] = useState("");
+  const [filter, setFilter] = useState("ALL"); const [q, setQ] = useState(""); const [editing, setEditing] = useState<string | null>(null); const [print, setPrint] = useState<ReactNode[] | null>(null); const [msg, setMsg] = useState("");
   const fo = (id: string) => cfg.formulas.find((f) => f.id === id);
   const active = regs.filter((r) => r.status !== "CANCELLED");
-  const rows = useMemo(() => active.flatMap((r) => r.data.members.map((m, i) => ({ r, m, line: r.data.lines[i] }))), [regs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => active.flatMap((r) => r.data.members.map((m, i) => ({ r, m, line: r.data.lines[i], n: i + 1 }))), [regs]); // eslint-disable-line react-hooks/exhaustive-deps
   const slotText = (m: Member) => m.slots.map((s) => fo(m.formulaId)?.slots.find((x) => x.id === s)?.label ?? s).join(" + ");
   const vText = (m: Member) => fo(m.formulaId)?.variants.find((v) => v.id === m.variantId)?.label ?? "";
 
   const exportList = () => download(`adherents-${today()}.csv`, "text/csv", csv(
-    ["Référence", "Date d'inscription", "Statut", "Nom", "Prénom", "Naissance", "Âge", "Classe / situation", "Catégorie sportive", "Sexe", "Nouveau", "Licence", "Classement / niveau", "Formule", "Option", "Créneaux", "Tarif de base", "Réduction %", "Tarif à payer", "Certificat / santé", ...cfg.questions.map((q) => q.label), "Contact : nom", "Contact : e-mail", "Contact : téléphone", "Adresse", "Code postal", "Ville", "Paiement", "Photos autorisées", "Message", "Note du club"],
-    rows.map(({ r, m, line }) => { const c = r.data.contact; return [r.ref, dmy(r.createdAt.slice(0, 10)), STATUS.find((s) => s[0] === r.status)?.[1] ?? r.status, m.lastName, m.firstName, dmy(m.birthDate), ageAt(m.birthDate), m.classe ? classLabel(m.classe) : "", m.cat ? catLabel(m.cat) : "", SEX[m.sex] ?? "", m.isNew ? "oui" : "non", m.licence, m.ranking, fo(m.formulaId)?.name ?? "", vText(m), slotText(m), line?.base ?? 0, line?.percent ?? 0, line?.final ?? 0, m.health ? "oui" : "non", ...cfg.questions.map((q) => m.answers[q.id] ?? ""), `${c.firstName} ${c.lastName}`, c.email, c.phone, c.address, c.postalCode, c.city, r.data.payment, r.data.consent.image ? "oui" : "non", r.data.message, r.note]; })));
+    ["Dossier", "N° inscription", "Date d'inscription", "Statut", "Nom", "Prénom", "Naissance", "Âge", "Classe / situation", "Catégorie sportive", "Sexe", "Nouveau", "Licence", "Classement / niveau", "Formule", "Option", "Créneaux", "Tarif de base", "Réduction %", "Tarif à payer", "Certificat / santé", ...cfg.questions.map((q) => q.label), "Contact : nom", "Contact : e-mail", "Contact : téléphone", "Adresse", "Code postal", "Ville", "Paiement", "Photos autorisées", "Message", "Note du club"],
+    rows.map(({ r, m, line, n }) => { const c = r.data.contact; return [r.ref, `${r.ref}-${n}`, dmy(r.createdAt.slice(0, 10)), STATUS.find((s) => s[0] === r.status)?.[1] ?? r.status, m.lastName, m.firstName, dmy(m.birthDate), ageAt(m.birthDate), m.classe ? classLabel(m.classe) : "", m.cat ? catLabel(m.cat) : "", SEX[m.sex] ?? "", m.isNew ? "oui" : "non", m.licence, m.ranking, fo(m.formulaId)?.name ?? "", vText(m), slotText(m), line?.base ?? 0, line?.percent ?? 0, line?.final ?? 0, m.health ? "oui" : "non", ...cfg.questions.map((q) => m.answers[q.id] ?? ""), `${c.firstName} ${c.lastName}`, c.email, c.phone, c.address, c.postalCode, c.city, r.data.payment, r.data.consent.image ? "oui" : "non", r.data.message, r.note]; })));
   // Une ligne par adhérent ET par créneau, rangée par formule puis créneau : on filtre ou on trie dans Excel pour placer les gens dans les cours
   const exportSlots = () => {
     const out: (string | number)[][] = [];
@@ -68,7 +68,10 @@ function Received({ cfg, regs, reload }: { cfg: InscConfig; regs: Reg[]; reload:
   async function setStatus(r: Reg, status: string) { await patch(`/inscriptions/admin/${r.id}`, { status }); reload(); }
   async function saveNote(r: Reg, note: string) { if (note !== r.note) { await patch(`/inscriptions/admin/${r.id}`, { note }); reload(); } }
   async function remove(r: Reg) { if (window.confirm(`Supprimer définitivement l'inscription ${r.ref} (${r.data.contact.lastName}) ?`)) { await del(`/inscriptions/admin/${r.id}`); reload(); } }
-  const shown = regs.filter((r) => filter === "ALL" || r.status === filter);
+  const needle = q.trim().toLowerCase();
+  const shown = regs.filter((r) => (filter === "ALL" || r.status === filter) && (!needle || [r.ref, r.data.contact.lastName, r.data.contact.firstName, ...r.data.members.flatMap((m) => [m.lastName, m.firstName])].some((x) => (x ?? "").toLowerCase().includes(needle))));
+  // nombre d'inscrits par catégorie (formules des inscriptions non annulées)
+  const counts = useMemo(() => { const g: Record<string, number> = {}; const f: Record<string, number> = {}; for (const { m } of rows) { const fm = fo(m.formulaId); const k = fm?.group || "Autres"; g[k] = (g[k] ?? 0) + 1; const n = fm?.name ?? m.formulaId; f[n] = (f[n] ?? 0) + 1; } return { g: Object.entries(g), f: Object.entries(f) }; }, [rows, cfg]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <section className="grid gap-4">
       <div className="grid gap-2 rounded border-2 border-ink bg-white p-3">
@@ -81,6 +84,13 @@ function Received({ cfg, regs, reload }: { cfg: InscConfig; regs: Reg[]; reload:
         <p className="m-0 text-sm text-muted">Les inscriptions annulées ne sont pas comptées. Les fichiers .csv s'ouvrent dans Excel ou Google Sheets. Tout est fabriqué dans ton navigateur.</p>
         {msg && <p role="status" className="m-0 font-semibold">{msg}</p>}
       </div>
+      {rows.length > 0 && (
+        <details className="rounded border border-line bg-white p-3"><summary className="cursor-pointer font-bold">📊 Nombre d'inscrits par catégorie ({rows.length} personnes, {active.length} dossiers)</summary>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+            <ul className="m-0 grid list-none gap-1 p-0 text-sm">{counts.g.map(([k, n]) => <li key={k} className="flex justify-between border-b border-line pb-1"><span>{k}</span><b>{n}</b></li>)}</ul>
+            <ul className="m-0 grid list-none gap-1 p-0 text-sm">{counts.f.map(([k, n]) => <li key={k} className="flex justify-between border-b border-line pb-1"><span>{k}</span><b>{n}</b></li>)}</ul>
+          </div></details>)}
+      <div className="max-w-md"><Field label="🔎 Retrouver une famille (nom, prénom ou n° de dossier)" id="search"><input id="search" type="search" className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ex. Martin" /></Field></div>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrer">
         {[["ALL", "Toutes", regs.length] as const, ...STATUS.map(([k, l]) => [k, l, regs.filter((r) => r.status === k).length] as const)].map(([k, l, n]) => <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} className={"min-h-10 rounded-full border-2 px-3 text-sm font-semibold " + (filter === k ? "border-ink bg-ink text-white" : "border-line bg-white")}>{l} ({n})</button>)}
       </div>
@@ -89,11 +99,13 @@ function Received({ cfg, regs, reload }: { cfg: InscConfig; regs: Reg[]; reload:
         <article key={r.id} className="grid gap-2 rounded border border-line bg-white p-4" style={{ borderLeft: `6px solid ${col}` }}>
           <div className="flex flex-wrap items-baseline justify-between gap-2"><b className="text-lg">{c.lastName.toUpperCase()} {c.firstName}</b><span className="text-sm text-muted">N° {r.ref} · reçue le {dmy(r.createdAt.slice(0, 10))}{r.total > 0 && <> · <b>{euro(r.total)}</b></>}</span></div>
           <p className="m-0 text-sm"><a href={`mailto:${c.email}`}>{c.email}</a> · <a href={`tel:${c.phone.replace(/[^0-9+]/g, "")}`}>{c.phone}</a>{c.city && ` · ${c.postalCode} ${c.city}`}{r.data.payment && ` · règlement : ${r.data.payment}`}</p>
-          <ul className="m-0 grid gap-1 p-0" style={{ listStyle: "none" }}>{r.data.members.map((m, i) => <li key={i} className="text-sm"><b>{m.firstName} {m.lastName}</b> ({ageAt(m.birthDate)} ans{m.cat && m.cat !== "19+" ? `, cat. ${catLabel(m.cat)}` : ""}{m.classe ? `, ${classLabel(m.classe)}` : ""}{m.isNew ? ", nouveau" : ""}) · {fo(m.formulaId)?.name ?? m.formulaId} · {vText(m)}{m.slots.length > 0 && <> · <b>{slotText(m)}</b></>}{r.data.lines[i]?.base > 0 && <span className="text-muted"> · {euro(r.data.lines[i].final)}{r.data.lines[i].percent ? ` (−${r.data.lines[i].percent} %)` : ""}</span>}{m.ranking && ` · ${m.ranking}`}{m.licence && ` · licence ${m.licence}`}{cfg.questions.map((q) => m.answers[q.id] ? ` · ${q.label} : ${m.answers[q.id]}` : "").join("")}</li>)}</ul>
+          <ul className="m-0 grid gap-1 p-0" style={{ listStyle: "none" }}>{r.data.members.map((m, i) => <li key={i} className="text-sm"><b>{m.firstName} {m.lastName}</b> <span className="text-muted">n° {r.ref}-{i + 1}</span> ({ageAt(m.birthDate)} ans{m.cat && m.cat !== "19+" ? `, cat. ${catLabel(m.cat)}` : ""}{m.classe ? `, ${classLabel(m.classe)}` : ""}{m.isNew ? ", nouveau" : ""}) · {fo(m.formulaId)?.name ?? m.formulaId} · {vText(m)}{m.slots.length > 0 && <> · <b>{slotText(m)}</b></>}{r.data.lines[i]?.base > 0 && <span className="text-muted"> · {euro(r.data.lines[i].final)}{r.data.lines[i].percent ? ` (−${r.data.lines[i].percent} %)` : ""}</span>}{m.ranking && ` · ${m.ranking}`}{m.licence && ` · licence ${m.licence}`}{cfg.questions.map((q) => m.answers[q.id] ? ` · ${q.label} : ${m.answers[q.id]}` : "").join("")}</li>)}</ul>
+          {editing === r.id && <CorrectForm cfg={cfg} reg={r} onSaved={() => { setEditing(null); reload(); }} />}
           {r.data.message && <p className="m-0 text-sm italic">« {r.data.message} »</p>}
           <div className="flex flex-wrap items-end gap-2">
             <Field label="Statut" id={`st-${r.id}`}><select id={`st-${r.id}`} className="input" value={r.status} onChange={(e) => setStatus(r, e.target.value)}>{STATUS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
             <div className="grid min-w-[12rem] flex-1"><Field label="Note du club (privée)" id={`nt-${r.id}`}><input id={`nt-${r.id}`} className="input" defaultValue={r.note} maxLength={500} onBlur={(e) => saveNote(r, e.target.value)} /></Field></div>
+            <button className="btn-outline btn-sm" onClick={() => setEditing(editing === r.id ? null : r.id)}>{editing === r.id ? "Fermer la correction" : "✏️ Corriger"}</button>
             <button className="btn-danger btn-sm" onClick={() => remove(r)}>Supprimer</button>
           </div>
         </article>); })}
@@ -118,7 +130,8 @@ function Editor({ cfg, onSaved }: { cfg: InscConfig; onSaved: (c: InscConfig) =>
         <Field label="Texte d'accueil" id="e-intro"><textarea id="e-intro" className="input min-h-24 py-2" value={c.intro} onChange={(e) => ch({ intro: e.target.value })} /></Field>
         <Field label="Règlement du club (lu avant d'accepter ; vide = pas affiché)" id="e-rules"><textarea id="e-rules" className="input min-h-24 py-2" value={c.rules} onChange={(e) => ch({ rules: e.target.value })} /></Field>
         <Field label="Comment le club garde les informations" id="e-pol"><textarea id="e-pol" className="input min-h-24 py-2" value={c.policy} onChange={(e) => ch({ policy: e.target.value })} /></Field>
-        <div className="grid gap-3 sm:grid-cols-2"><Field label="Réduction famille : 2e personne (%)" id="e-d2"><input id="e-d2" type="number" min={0} max={100} className="input" value={c.discounts[1]} onChange={(e) => ch({ discounts: [0, Number(e.target.value), c.discounts[2]] })} /></Field><Field label="Réduction famille : 3e personne et suivantes (%)" id="e-d3"><input id="e-d3" type="number" min={0} max={100} className="input" value={c.discounts[2]} onChange={(e) => ch({ discounts: [0, c.discounts[1], Number(e.target.value)] })} /></Field></div>
+        <div className="grid gap-3 sm:grid-cols-3"><Field label="Réduction : 2e personne (%)" id="e-d2"><input id="e-d2" type="number" min={0} max={100} className="input" value={c.discounts[1]} onChange={(e) => ch({ discounts: [0, Number(e.target.value), c.discounts[2], c.discounts[3] ?? c.discounts[2]] })} /></Field><Field label="Réduction : 3e personne (%)" id="e-d3"><input id="e-d3" type="number" min={0} max={100} className="input" value={c.discounts[2]} onChange={(e) => ch({ discounts: [0, c.discounts[1], Number(e.target.value), c.discounts[3] ?? c.discounts[2]] })} /></Field><Field label="Réduction : 4e personne et suivantes (%)" id="e-d4"><input id="e-d4" type="number" min={0} max={100} className="input" value={c.discounts[3] ?? c.discounts[2]} onChange={(e) => ch({ discounts: [0, c.discounts[1], c.discounts[2], Number(e.target.value)] })} /></Field></div>
+        <p className="m-0 text-xs text-muted">Les réductions tombent sur les formules les moins chères : la plus chère de la famille paie plein tarif.</p>
         <Field label="Modes de règlement proposés (un par ligne)" id="e-pay"><textarea id="e-pay" className="input min-h-24 py-2" value={c.payments.join("\n")} onChange={(e) => ch({ payments: e.target.value.split("\n").map((s) => s.slice(0, 60)) })} /></Field>
         <div className="grid gap-2"><b className="text-sm">Questions en plus, posées pour chaque personne (taille de vêtement, allergies, école…)</b>
           {c.questions.map((q, i) => <div key={q.id} className="flex flex-wrap items-center gap-2"><input aria-label={`Question ${i + 1}`} className="input min-w-[12rem] flex-1" value={q.label} onChange={(e) => ch({ questions: c.questions.map((x, k) => (k === i ? { ...x, label: e.target.value } : x)) })} /><label className="flex items-center gap-1 text-sm"><input type="checkbox" className="size-5" checked={q.required} onChange={(e) => ch({ questions: c.questions.map((x, k) => (k === i ? { ...x, required: e.target.checked } : x)) })} /> obligatoire</label><button className="btn-outline btn-sm" onClick={() => ch({ questions: c.questions.filter((_, k) => k !== i) })}>Retirer</button></div>)}
@@ -127,6 +140,7 @@ function Editor({ cfg, onSaved }: { cfg: InscConfig; onSaved: (c: InscConfig) =>
       </div>
 
       <h2 className="m-0 text-xl">Les formules et leurs tarifs</h2>
+      <div className="flex flex-wrap items-center gap-3 rounded border border-line bg-white p-3"><button type="button" className="btn-outline btn-sm" onClick={() => { if (window.confirm("Remplacer toutes les formules, tous les tarifs et les réductions par ceux du club (saison 2026 / 2027) ? Tu pourras ensuite les modifier, puis il faudra cliquer sur « Enregistrer ».")) ch({ formulas: DEFAULT_CONFIG.formulas, discounts: DEFAULT_CONFIG.discounts, intro: DEFAULT_CONFIG.intro }); }}>↺ Remettre les formules et tarifs du club (2026 / 2027)</button><span className="text-sm text-muted">Tarifs, âges et niveaux scolaires de chaque formule, réductions 15 % / 25 %.</span></div>
       <p className="m-0 text-sm text-muted">Écris le prix de chaque option (en euros, sans centimes). Une option à 0 € s'affiche « tarif à confirmer ». « Créneaux à choisir » = combien de jours / horaires la personne doit cocher.</p>
       <FormulasEditor formulas={c.formulas} onChange={(formulas) => ch({ formulas })} classes />
       <p className="m-0 text-xs text-muted">Pense à enregistrer après chaque changement : les familles voient tout de suite la nouvelle version.</p>
@@ -148,5 +162,35 @@ function LinkTab({ cfg, onSaved }: { cfg: InscConfig; onSaved: (c: InscConfig) =
       <div className="grid gap-2 rounded border border-line bg-white p-4"><b>État : {cfg.open ? "🟢 ouvert" : "🔴 fermé"}</b><p className="m-0 text-sm text-muted">{cfg.open ? "Les familles peuvent s'inscrire." : "Le lien affiche « les inscriptions ne sont pas ouvertes »."}</p><button className={cfg.open ? "btn-outline justify-self-start" : "btn-clay justify-self-start"} onClick={toggle}>{cfg.open ? "Fermer les inscriptions" : "Ouvrir les inscriptions"}</button><Err msg={err} /></div>
       <p className="m-0 text-sm text-muted">Les informations des familles (noms, dates de naissance, contacts, dont des enfants) ne sont lisibles que par toi et sont effacées 18 mois après l'inscription.</p>
     </section>
+  );
+}
+
+// ───── Correction d'un dossier par le coach (les prix sont recalculés par le serveur)
+function CorrectForm({ cfg, reg, onSaved }: { cfg: InscConfig; reg: Reg; onSaved: () => void }) {
+  const [contact, setContact] = useState<Record<string, string>>({ ...reg.data.contact });
+  const [members, setMembers] = useState<Member[]>(reg.data.members.map((m) => ({ ...m, slots: [...m.slots] })));
+  const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const setM = (i: number, p: Partial<Member>) => setMembers((l) => l.map((m, k) => (k === i ? { ...m, ...p } : m)));
+  async function save() { setErr(""); setBusy(true); try { await put(`/inscriptions/admin/${reg.id}/data`, { data: { contact, members } }); onSaved(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } }
+  const cf = (k: string, label: string) => <Field label={label} id={`cf-${reg.id}-${k}`}><input id={`cf-${reg.id}-${k}`} className="input" value={contact[k] ?? ""} onChange={(e) => setContact({ ...contact, [k]: e.target.value })} /></Field>;
+  return (
+    <div className="grid gap-3 rounded border-2 border-dashed border-ink bg-paper p-3">
+      <b>✏️ Corriger ce dossier</b>
+      <div className="grid gap-3 sm:grid-cols-3">{cf("lastName", "Nom du responsable")}{cf("firstName", "Prénom")}{cf("email", "E-mail")}{cf("phone", "Téléphone")}{cf("address", "Adresse")}{cf("postalCode", "Code postal")}{cf("city", "Ville")}</div>
+      {members.map((m, i) => { const f = cfg.formulas.find((x) => x.id === m.formulaId); const v = f?.variants.find((x) => x.id === m.variantId); const id = `cm-${reg.id}-${i}`; return (
+        <fieldset key={i} className="grid gap-3 rounded border border-line bg-white p-3"><legend className="px-1 text-sm font-bold">Personne {i + 1}</legend>
+          <div className="grid gap-3 sm:grid-cols-4">
+            <Field label="Nom" id={`${id}-ln`}><input id={`${id}-ln`} className="input" value={m.lastName} onChange={(e) => setM(i, { lastName: e.target.value })} /></Field>
+            <Field label="Prénom" id={`${id}-fn`}><input id={`${id}-fn`} className="input" value={m.firstName} onChange={(e) => setM(i, { firstName: e.target.value })} /></Field>
+            <Field label="Naissance" id={`${id}-bd`}><input id={`${id}-bd`} type="date" className="input" value={m.birthDate} onChange={(e) => setM(i, { birthDate: e.target.value })} /></Field>
+            <Field label="Niveau / statut" id={`${id}-cl`}><select id={`${id}-cl`} className="input" value={m.classe ?? ""} onChange={(e) => setM(i, { classe: e.target.value })}><option value="">—</option>{CLASSES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></Field>
+            <Field label="Formule" id={`${id}-fo`}><select id={`${id}-fo`} className="input" value={m.formulaId} onChange={(e) => { const nf = cfg.formulas.find((x) => x.id === e.target.value); setM(i, { formulaId: e.target.value, variantId: nf?.variants[0]?.id ?? "", slots: [] }); }}>{cfg.formulas.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+            <Field label="Option" id={`${id}-va`}><select id={`${id}-va`} className="input" value={m.variantId} onChange={(e) => setM(i, { variantId: e.target.value, slots: [] })}>{(f?.variants ?? []).map((x) => <option key={x.id} value={x.id}>{x.label}{x.price ? ` · ${euro(x.price)}` : ""}</option>)}</select></Field>
+          </div>
+          {f && v && v.count > 0 && <div className="flex flex-wrap items-center gap-2"><b className="text-sm">Créneaux ({m.slots.length} sur {v.count}) :</b>{f.slots.map((sl) => <label key={sl.id} className="flex items-center gap-1 text-sm"><input type="checkbox" className="size-4" checked={m.slots.includes(sl.id)} onChange={(e) => setM(i, { slots: e.target.checked ? [...m.slots, sl.id] : m.slots.filter((x) => x !== sl.id) })} />{sl.label}</label>)}</div>}
+        </fieldset>); })}
+      <Err msg={err} />
+      <div className="flex gap-2"><button className="btn-ink" disabled={busy} onClick={save}>{busy ? "Enregistrement…" : "Enregistrer la correction"}</button><span className="self-center text-sm text-muted">Le total et les réductions sont recalculés.</span></div>
+    </div>
   );
 }
