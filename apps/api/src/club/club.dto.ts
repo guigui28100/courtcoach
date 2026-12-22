@@ -69,3 +69,7 @@ export class ReorderDto {
 export class TournoiDto {
   @IsObject() data!: Record<string, unknown>;
 }
+
+export class StageDto {
+  @IsObject() data!: Record<string, unknown>;
+}

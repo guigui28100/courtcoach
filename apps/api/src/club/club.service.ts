@@ -184,6 +184,26 @@ export class ClubService {
     if (ev.kind !== "ANIMATION") throw new BadRequestException("L'aide au tournoi est réservée aux animations.");
     return ev;
   }
+  // Présences d'un stage (coach seul) : gardées telles quelles mais bornées ; la plus récente (champ t) gagne côté site
+  async getStage() {
+    const row = await this.prisma.clubSetting.findUnique({ where: { key: "stage" } });
+    const v = row?.value as { data?: unknown; updatedAt?: string } | null | undefined;
+    return { data: v?.data ?? null, updatedAt: v?.updatedAt ?? null };
+  }
+  async setStage(raw: unknown) {
+    const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const arr = (x: unknown, max: number) => (Array.isArray(x) ? x.slice(0, max) : []);
+    const rec = (x: unknown) => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : {});
+    const data = {
+      people: arr(o.people, 400), days: arr(o.days, 14).filter((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)),
+      title: String(o.title ?? "Stage").slice(0, 120), pres: rec(o.pres), paid: rec(o.paid), notes: rec(o.notes),
+      t: Number.isFinite(Number(o.t)) ? Number(o.t) : Date.now(),
+    };
+    if (JSON.stringify(data).length > 900_000) throw new BadRequestException("Ces données sont trop volumineuses.");
+    const value = { data, updatedAt: new Date().toISOString() } as object;
+    await this.prisma.clubSetting.upsert({ where: { key: "stage" }, update: { value }, create: { key: "stage", value } });
+    return { saved: true, updatedAt: (value as { updatedAt: string }).updatedAt };
+  }
   async getTournoi(id: string) {
     await this.tournoiEvent(id);
     const row = await this.prisma.clubSetting.findUnique({ where: { key: `tournoi:${id}` } });

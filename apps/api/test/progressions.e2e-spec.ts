@@ -46,7 +46,7 @@ describe("Progression des séances (privée au prof)", () => {
   it("le contenu est nettoyé et limité", async () => {
     const big = { groups: Array.from({ length: 13 }, () => ({ name: "x", sessions: [] })) };
     await A.prof1.put("/api/progressions").set(ORIGIN).send({ data: big }).expect(400);
-    const many = { groups: [{ name: "x", sessions: Array.from({ length: 41 }, () => ({ kind: "theme" })) }] };
+    const many = { groups: [{ name: "x", sessions: Array.from({ length: 101 }, () => ({ kind: "theme" })) }] };
     await A.prof1.put("/api/progressions").set(ORIGIN).send({ data: many }).expect(400);
     const r = (await A.prof1.put("/api/progressions").set(ORIGIN).send({ data: { groups: [{ id: "<b>", name: "  Groupe\u0007  ", size: 999, sessions: [{ kind: "pirate", title: "a".repeat(500) }] }] } }).expect(200)).body;
     expect(r.groups[0].name).toBe("Groupe"); expect(r.groups[0].size).toBe(0); expect(r.groups[0].sessions[0].kind).toBe("theme"); expect(r.groups[0].sessions[0].title.length).toBe(120); expect(r.groups[0].id).not.toContain("<");

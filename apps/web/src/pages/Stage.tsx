@@ -1,9 +1,10 @@
-import { ReactNode, useEffect, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Page, PageHead } from "../components/ui";
+import { api, put } from "../api";
 import { PrintHost } from "../components/ProgressionViews";
 import { applyLegacyState, parseClickable, parseStageXlsx, StagePerson } from "../stage/stageParse";
 
-// Présence d'un stage : tout reste dans CE navigateur (aucune donnée envoyée sur Internet).
+// Présence d'un stage : gardée dans ce navigateur ET sur le serveur du club (coach seul), pour retrouver les mêmes données sur le téléphone et l'ordinateur ; la modification la plus récente gagne.
 type St = { people: StagePerson[]; days: string[]; title: string; pres: Record<string, 1>; paid: Record<string, 1>; notes: Record<string, string>; t: number };
 const KEY = "cc-stage-v1";
 const EMPTY: St = { people: [], days: [], title: "Stage", pres: {}, paid: {}, notes: {}, t: 0 };
@@ -24,7 +25,26 @@ export default function StagePage() {
   const [msg, setMsg] = useState("");
   const [print, setPrint] = useState<ReactNode[] | null>(null);
   const [which, setWhich] = useState<"child" | "adult" | "all">("all");
-  const up = (f: (s: St) => St) => setS((s) => { const n = { ...f(s), t: Date.now() }; try { localStorage.setItem(KEY, JSON.stringify(n)); } catch { setMsg("Le navigateur refuse d'enregistrer : garde cette page ouverte."); } return n; });
+  const [sync, setSync] = useState<"" | "ok" | "wait" | "off">("");
+  const ref = useRef<St>(S); const timer = useRef<number | undefined>(undefined);
+  const store = (n: St) => { ref.current = n; try { localStorage.setItem(KEY, JSON.stringify(n)); } catch { setMsg("Le navigateur refuse d'enregistrer : garde cette page ouverte."); } };
+  const push = async () => { timer.current = undefined; try { setSync("wait"); await put("/club/stage", { data: ref.current }); setSync("ok"); } catch { setSync("off"); } };
+  const up = (f: (s: St) => St) => { const n = { ...f(ref.current), t: Date.now() }; store(n); setS(n); window.clearTimeout(timer.current); timer.current = window.setTimeout(push, 1200); };
+  // Au départ, au retour sur la page et toutes les 30 s : on prend la version du serveur si elle est plus récente, sinon on envoie la nôtre
+  const pull = async () => {
+    try {
+      const r = await api<{ data: St | null }>("/club/stage");
+      const mine = ref.current;
+      if (r.data && r.data.t > mine.t) { const n = { ...EMPTY, ...r.data }; store(n); setS(n); setSync("ok"); }
+      else if (mine.t > (r.data?.t ?? 0)) await push();
+      else setSync("ok");
+    } catch { setSync("off"); }
+  };
+  useEffect(() => {
+    pull(); const iv = window.setInterval(() => { if (!timer.current && !document.hidden) pull(); }, 30000);
+    const vis = () => { if (!document.hidden && !timer.current) pull(); }; document.addEventListener("visibilitychange", vis); window.addEventListener("focus", vis);
+    return () => { window.clearInterval(iv); document.removeEventListener("visibilitychange", vis); window.removeEventListener("focus", vis); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!day && S.days.length) setDay(S.days[0]); }, [S.days, day]);
 
   const importFile = async (f: File | undefined) => {
@@ -91,6 +111,7 @@ export default function StagePage() {
   return (
     <>
       <PageHead eyebrow="Club" title="Stage · présences" icon="" />
+      {sync && <p className="m-0 mb-3 text-sm text-muted print:hidden" role="status">{sync === "ok" ? "☁️ Synchronisé : tu retrouves les mêmes données sur ton téléphone et ton ordinateur." : sync === "wait" ? "⏳ Envoi en cours…" : "⚠️ Pas de connexion au serveur : tes données sont gardées sur cet appareil et partiront dès que ça revient."}</p>}
       <Page>
         <p className="mb-4 rounded-sm border border-line bg-white p-3 text-sm text-muted">
           Les noms, âges et téléphones restent <b>uniquement dans ce navigateur</b> : rien n'est envoyé sur Internet ni enregistré sur le serveur. Ils sont effacés quand tu appuies sur « Tout effacer ».
