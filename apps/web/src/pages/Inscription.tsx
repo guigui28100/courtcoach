@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { get, post } from "../api";
 import { Err, Field, PageHead, Page, Skeleton } from "../components/ui";
-import { ageAt, CLASSES, eligible, euro, Formula, InscConfig, Line, MAX_MEMBERS, priceLines, totalOf } from "../inscription";
+import { ageAt, catLabel, catOf, CLASSES, eligible, euro, Formula, InscConfig, Line, MAX_MEMBERS, priceLines, totalOf } from "../inscription";
 
 // Formulaire d'inscription des adhérents (public, sans compte) : un panier où l'on ajoute chaque personne de la famille.
 type M = { key: number; firstName: string; lastName: string; birthDate: string; classe: string; sex: string; isNew: boolean; licence: string; ranking: string; health: boolean; formulaId: string; variantId: string; slots: string[]; answers: Record<string, string> };
@@ -127,7 +127,8 @@ function MemberCard({ n, m, cfg, line, onChange, onRemove }: { n: number; m: M; 
   const formula = cfg.formulas.find((f) => f.id === m.formulaId); const variant = formula?.variants.find((v) => v.id === m.variantId);
   // On ne propose QUE ce à quoi la personne a droit d'après son âge et sa classe ; tant que les renseignements ne sont pas remplis, aucune formule
   const ready = age !== null && !!m.classe && age >= 0;
-  const offered = ready ? cfg.formulas.filter((f) => eligible(f, age, m.classe)) : [];
+  const cat = m.birthDate ? catOf(m.birthDate, cfg.refYear) : "";
+  const offered = ready ? cfg.formulas.filter((f) => eligible(f, age, m.classe, cat)) : [];
   useEffect(() => { if (m.formulaId && !offered.some((f) => f.id === m.formulaId)) onChange({ formulaId: "", variantId: "", slots: [] }); }, [m.birthDate, m.classe]); // eslint-disable-line react-hooks/exhaustive-deps
   const pick = (v: { id: string; count: number }) => onChange({ variantId: v.id, slots: m.slots.slice(0, v.count) });
   const toggle = (id: string) => { if (!variant) return; if (m.slots.includes(id)) onChange({ slots: m.slots.filter((s) => s !== id) }); else if (m.slots.length < variant.count) onChange({ slots: [...m.slots, id] }); else if (variant.count === 1) onChange({ slots: [id] }); };
@@ -137,7 +138,7 @@ function MemberCard({ n, m, cfg, line, onChange, onRemove }: { n: number; m: M; 
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Prénom *" id={`p${m.key}-fn`}><input id={`p${m.key}-fn`} className="input" value={m.firstName} onChange={(e) => onChange({ firstName: e.target.value })} /></Field>
         <Field label="Nom *" id={`p${m.key}-ln`}><input id={`p${m.key}-ln`} className="input" value={m.lastName} onChange={(e) => onChange({ lastName: e.target.value })} /></Field>
-        <Field label="Date de naissance *" id={`p${m.key}-bd`}><input id={`p${m.key}-bd`} type="date" className="input" value={m.birthDate} onChange={(e) => onChange({ birthDate: e.target.value })} /></Field>
+        <Field label="Date de naissance *" id={`p${m.key}-bd`} hint={age !== null && age < 19 ? `Catégorie sportive : ${catLabel(cat)}` : undefined}><input id={`p${m.key}-bd`} type="date" className="input" value={m.birthDate} onChange={(e) => onChange({ birthDate: e.target.value })} /></Field>
         <Field label="Classe ou situation *" id={`p${m.key}-cl`}><select id={`p${m.key}-cl`} className="input" value={m.classe} onChange={(e) => onChange({ classe: e.target.value })}><option value="">— Choisir —</option>{["Enfant ou jeune scolarisé", "Autre situation"].map((g) => <optgroup key={g} label={g}>{CLASSES.filter((c) => c.group === g).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</optgroup>)}</select></Field>
         <Field label="Fille ou garçon" id={`p${m.key}-sx`}><select id={`p${m.key}-sx`} className="input" value={m.sex} onChange={(e) => onChange({ sex: e.target.value })}><option value="">—</option><option value="F">Fille / femme</option><option value="M">Garçon / homme</option></select></Field>
       </div>

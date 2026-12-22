@@ -74,6 +74,14 @@ describe("Inscriptions des adhérents", () => {
     const ok = await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...a, formulaId: "etu", variantId: "v1", slots: [], birthDate: "2005-01-01", classe: "etu" }), member({ ...a, formulaId: "jeune", variantId: "v1", slots: [], birthDate: "2012-01-01", classe: "5e" })])).expect(201);
     expect(ok.body.lines).toHaveLength(2);
     await prisma.registration.deleteMany({ where: { id: ok.body.id } });
+    // catégories sportives : année 2027 - année de naissance (11 ans de moins -> 11/12 ans, 9 ans de moins -> 8/10 ans)
+    const cfg = (await A.coach.get("/api/inscriptions/admin").set(ORIGIN).expect(200)).body.config; const Y = cfg.refYear;
+    cfg.formulas.find((f: any) => f.id === "ecole1").cats = ["8-10"];
+    await A.coach.put("/api/inscriptions/admin/config").set(ORIGIN).send({ data: cfg }).expect(200);
+    await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...a, birthDate: `${Y - 11}-05-04` })])).expect(400); // 11/12 ans refusé
+    const ok2 = await http().post("/api/inscriptions").set(ORIGIN).send(body([member({ ...a, birthDate: `${Y - 9}-05-04` })])).expect(201); // 8/10 ans accepté
+    const row = await prisma.registration.findUnique({ where: { id: ok2.body.id } }); expect((row!.data as any).members[0].cat).toBe("8-10");
+    await prisma.registration.deleteMany({ where: { id: ok2.body.id } });
   });
 
   it("seul le coach lit et gère les inscriptions", async () => {
