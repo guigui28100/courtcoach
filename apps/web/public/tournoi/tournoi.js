@@ -7,10 +7,11 @@
   var T=null;
   var FORMATS=[["poules","Poules"],["rr","Tous contre tous"],["tmc","TMC"],["ko","Élimination directe"],["ladder","Montante-descendante"]];
   var OPTS={
-    jeux:[["1","1 set de 1 jeu",8],["2","1 set de 2 jeux",12],["3","1 set de 3 jeux",16],["4","1 set de 4 jeux",20],["5","1 set de 5 jeux",28],["6","1 set de 6 jeux",35],["7","1 set de 7 jeux",40],["8","1 set de 8 jeux",45],["2s4","2 sets de 4 jeux + super jeu décisif",45],["2s","2 sets de 6 jeux + super jeu décisif",60]],
+    jeux:[["1","1 set de 1 jeu",8],["2","1 set de 2 jeux",12],["3","1 set de 3 jeux",16],["4","1 set de 4 jeux",20],["5","1 set de 5 jeux",28],["6","1 set de 6 jeux",35],["7","1 set de 7 jeux",40],["8","1 set de 8 jeux",45],["2s3","2 sets de 3 jeux + super jeu décisif",30],["2s4","2 sets de 4 jeux + super jeu décisif",45],["2s","2 sets de 6 jeux + super jeu décisif",60]],
     points:[["3","3 points",5],["4","4 points",6],["5","5 points",7],["6","6 points",8],["7","7 points",10],["8","8 points",10],["9","9 points",15],["10","10 points",15],["11","11 points",15],["12","12 points",15],["15","15 points",20],["20","20 points",25]],
     temps:[["10","10 min",10],["15","15 min",15],["20","20 min",20],["25","25 min",25],["30","30 min",30],["40","40 min",40]]};
   function optOf(){return OPTS[S.mode].filter(function(x){return x[0]===S.opt[S.mode];})[0]||OPTS[S.mode][0];}
+  function setsMode(){return S.mode==="jeux"&&/^2s/.test(S.opt.jeux);}
   function playMin(){return optOf()[2];}
   function unit(){return S.mode==="jeux"?"jeux":"points";}
   function ruleText(){
@@ -18,6 +19,7 @@
     if(S.mode==="jeux"){
       if(v==="1")return "Chaque match se joue en un seul jeu : le premier qui gagne ce jeu gagne le match. "+sans;
       if(v==="6")return "Chaque match se joue en 1 set de 6 jeux : le premier qui gagne 6 jeux a gagné. À 6 jeux partout, un jeu décisif en 7 points. "+sans;
+      if(v==="2s3")return "Chaque match se joue en 2 sets de 3 jeux. Si chacun gagne un set, on joue un super jeu décisif en 10 points à la place du 3e set. "+sans;
       if(v==="2s4")return "Chaque match se joue en 2 sets de 4 jeux. Si chacun gagne un set, on joue un super jeu décisif en 10 points à la place du 3e set. "+sans;
       if(v!=="2s"){var nn=+v;return "Chaque match se joue en 1 set de "+nn+" jeux : le premier qui gagne "+nn+" jeux a gagné. À "+(nn-1)+" jeu"+(nn-1>1?"x":"")+" partout, un dernier jeu décisif en 7 points. "+sans;}
       return "Chaque match se joue en 2 sets de 6 jeux. Si chacun gagne un set, on joue un super jeu décisif en 10 points à la place du 3e set. "+sans;
@@ -25,7 +27,7 @@
     if(S.mode==="points")return "Chaque match se joue au premier à "+v+" points : on compte simplement 1, 2, 3… (pas besoin de connaître 15-30-40). À "+(+v-1)+" partout, le point suivant décide. On sert 2 points chacun à tour de rôle"+(S.dbl?" (dans chaque équipe, les deux joueurs servent chacun leur tour)":"")+".";
     return "Chaque match dure "+v+" minutes. On compte les points simplement : 1, 2, 3… Tu lances le chrono quand tous les joueurs sont prêts ; à la sonnerie, on finit le point en cours et celui qui a le plus de points gagne le match. En cas d'égalité : un seul point décisif (en poule, un match nul est possible).";
   }
-  function forfaitScore(){return S.mode==="jeux"?(S.opt.jeux==="2s"?"6–0":S.opt.jeux==="2s4"?"4–0":S.opt.jeux+"–0"):S.mode==="points"?S.opt.points+"–0":"5–0";}
+  function forfaitScore(){return S.mode==="jeux"?(S.opt.jeux==="2s"?"6–0, 6–0":S.opt.jeux==="2s4"?"4–0, 4–0":S.opt.jeux==="2s3"?"3–0, 3–0":S.opt.jeux+"–0"):S.mode==="points"?S.opt.points+"–0":"5–0";}
 
   /* ---------- noms, équipes ---------- */
   function nameAt(i){return (S.names[i]||"").trim()||("Joueur "+(i+1));}
@@ -197,7 +199,8 @@
   function planText(){var t=startMin();return S.plan.map(function(q){var a=t;t+=q.h*60;return q.c+" terrain"+(q.c>1?"s":"")+" de "+hhmm(a)+" à "+hhmm(t);}).join(", ");}
 
   /* ---------- scores et résultats ---------- */
-  function sc(id){var s=S.scores[id];if(!s)return null;var a=s.a,b=s.b;if(a===""||b===""||a===undefined||b===undefined)return null;return {a:+a,b:+b};}
+  function sc(id){var s=S.scores[id];if(!s)return null;var a=s.a,b=s.b;if(a===""||b===""||a===undefined||b===undefined)return null;var o={a:+a,b:+b};if(s.ga!==undefined&&s.ga!==""&&s.gb!==undefined&&s.gb!=="")o.ga=+s.ga,o.gb=+s.gb;return o;}
+  function setTxt(s){return (s&&s.sets||[]).map(function(x){return x[0]+"–"+x[1];}).join("  ");}
   function mById(id){return T.M[id];}
   function ladderOrder(r){
     var I=T.B.info,k=I.k,E=T.E.length,order=[];for(var i=0;i<E;i++)order.push(i);
@@ -227,7 +230,7 @@
     var complete=true;
     gr.ids.forEach(function(id){
       var m=mById(id),s=sc(id);if(!s){complete=false;return;}
-      var a=rows[m.a.i],b=rows[m.b.i];a.j++;b.j++;a.pp+=s.a;a.pc+=s.b;b.pp+=s.b;b.pc+=s.a;
+      var a=rows[m.a.i],b=rows[m.b.i];a.j++;b.j++;var ua=s.ga!==undefined?s.ga:s.a,ub=s.gb!==undefined?s.gb:s.b;a.pp+=ua;a.pc+=ub;b.pp+=ub;b.pc+=ua;
       if(s.a>s.b){a.v++;a.pts+=3;b.d++;}else if(s.b>s.a){b.v++;b.pts+=3;a.d++;}else{a.n++;b.n++;a.pts++;b.pts++;}
     });
     var list=Object.keys(rows).map(function(k){return rows[k];});
@@ -313,13 +316,14 @@
         var c0=el("td");c0.appendChild(el("span","n c"+((T.court[m.id]-1)%4+1),String(T.num[m.id])));r.appendChild(c0);
         r.appendChild(el("td",null,"Terrain "+T.court[m.id]));
         var na=el("td","nm");na.id="nm-"+m.id+"-a";r.appendChild(na);
-        ["a","b"].forEach(function(side){
+        if(setsMode()){
+          var tds=el("td","num sumc");tds.colSpan=2;tds.id="sc-"+m.id+"-sum";r.appendChild(tds);
+        }else["a","b"].forEach(function(side){
           var td=el("td","num"),inp=document.createElement("input");inp.type="text";inp.inputMode="numeric";inp.maxLength=2;inp.className="scin";inp.id="sc-"+m.id+"-"+side;
           inp.setAttribute("aria-label","Score "+(side==="a"?"du premier":"du second")+" joueur, match "+T.num[m.id]);
           inp.value=(S.scores[m.id]&&S.scores[m.id][side])||"";
           (function(mid){inp.oninput=function(){var v=inp.value.replace(/\D/g,"");inp.value=v;var s2=S.scores[mid]||(S.scores[mid]={a:"",b:""});s2[side]=v;refresh();};})(m.id);
           td.appendChild(inp);r.appendChild(td);
-          if(side==="a"){}
         });
         var nb=el("td","nm");nb.id="nm-"+m.id+"-b";r.appendChild(nb);
         var tm=el("td"),pt=el("div","rest",isL?"Terrain "+T.court[m.id]+(T.court[m.id]===1?" (le plus fort)":""):m.phase);tm.appendChild(pt);
@@ -336,11 +340,12 @@
     var B=T.B,I=B.info,slots=T.res.slots,doneCount=0;
     B.matches.forEach(function(m){
       var A=res(m.a),Bn=res(m.b),s=sc(m.id),ready=!!(A&&Bn);
-      var an=$("nm-"+m.id+"-a"),bn=$("nm-"+m.id+"-b"),ia=$("sc-"+m.id+"-a"),ib=$("sc-"+m.id+"-b");
+      var an=$("nm-"+m.id+"-a"),bn=$("nm-"+m.id+"-b"),ia=$("sc-"+m.id+"-a"),ib=$("sc-"+m.id+"-b"),isum=$("sc-"+m.id+"-sum");
       if(!an)return;
       an.textContent=label(m.a);bn.textContent=label(m.b);
       an.className="nm"+(A?"":" wait");bn.className="nm"+(Bn?"":" wait");
-      ia.disabled=!ready;ib.disabled=!ready;
+      if(ia){ia.disabled=!ready;ib.disabled=!ready;}
+      if(isum)isum.textContent=!ready?"–":(s&&S.scores[m.id].sets?setTxt(S.scores[m.id]):"Note les sets dans « À lancer »");
       var isP=m.phase.indexOf("Poule")===0,tie=!!(s&&s.a===s.b&&!isP);
       if(s&&ready){if(s.a!==s.b){doneCount++;(s.a>s.b?an:bn).className+=" win";}else if(isP)doneCount++;}
       $("msg-"+m.id).textContent=!ready?"En attente des résultats précédents":(tie?"Pas d'égalité ici : il faut un vainqueur (rejoue un point décisif)":"");
@@ -878,11 +883,29 @@
     V.draft=V.draft||{};V.edit=V.edit||{};var editing=rd&&(!done||!!V.edit[m.id]);
     var c=H("div","ed"+(rd?"":" wait")+(done?" fin":""));
     c.appendChild(H("div","edh","Terrain "+T.court[m.id]+" · match n° "+T.num[m.id]+" · "+(isL?"tour "+m.round:m.phase)));
+    var SM=setsMode(),sup=null,updSup=function(){};
+    if(SM&&editing){
+      var dsets=V.draft[m.id]&&V.draft[m.id].sets;
+      if(!dsets){var os=(S.scores[m.id]&&S.scores[m.id].sets)||[];dsets=[0,1,2].map(function(k){return {a:os[k]?String(os[k][0]):"",b:os[k]?String(os[k][1]):""};});V.draft[m.id]={sets:dsets};}
+      var hd=H("div","edr setshd");hd.appendChild(H("span","edn",""));var hc=H("div","sctl sets");["Set 1","Set 2","Super jeu"].forEach(function(t,k){var l=H("span","setl"+(k===2?" sup":""),t);hc.appendChild(l);});hd.appendChild(hc);c.appendChild(hd);
+      sup=hc;
+    }
     [["a",m.a,A],["b",m.b,Bn]].forEach(function(x){
       var row=H("div","edr"),win=!!(done&&s&&(x[0]==="a"?s.a>s.b:s.b>s.a));
       row.appendChild(H("span","edn"+(x[2]?"":" w")+(win?" win":""),(win?"✔ ":"")+label(x[1])));
       var ctl=H("div","sctl"),side=x[0],val=S.scores[m.id]&&S.scores[m.id][side];
-      if(editing){
+      if(SM){
+        ctl.className="sctl sets";
+        if(editing){
+          var ds=V.draft[m.id].sets;
+          [0,1,2].forEach(function(k){
+            var inp=document.createElement("input");inp.type="text";inp.inputMode="numeric";inp.maxLength=2;inp.value=ds[k][side];inp.placeholder="–";
+            inp.setAttribute("aria-label",(k<2?"Set "+(k+1):"Super jeu décisif")+" de "+label(x[1]));if(k===2)inp.className="sup";
+            inp.oninput=function(){ds[k][side]=inp.value.replace(/\D/g,"").slice(0,2);inp.value=ds[k][side];updSup();};
+            ctl.appendChild(inp);
+          });
+        }else{ctl.appendChild(H("b","sfix sets",(rd&&S.scores[m.id]&&S.scores[m.id].sets)?S.scores[m.id].sets.map(function(z){return z[side==="a"?0:1];}).join("  "):"–"));}
+      }else if(editing){
         var dr=V.draft[m.id]||(V.draft[m.id]={a:S.scores[m.id]?S.scores[m.id].a:"",b:S.scores[m.id]?S.scores[m.id].b:""});
         var inp=document.createElement("input");inp.type="text";inp.inputMode="numeric";inp.maxLength=2;inp.value=dr[side]===undefined?"":dr[side];inp.placeholder="–";inp.setAttribute("aria-label","Score de "+label(x[1]));
         inp.oninput=function(){dr[side]=inp.value.replace(/\D/g,"").slice(0,2);};
@@ -890,7 +913,28 @@
         ctl.appendChild(minus);ctl.appendChild(inp);ctl.appendChild(plus);
       }else{ctl.appendChild(H("b","sfix",(rd&&val!==undefined&&val!=="")?String(val):"–"));}
       row.appendChild(ctl);c.appendChild(row);});
+    if(SM&&editing){
+      var supIn=c.querySelectorAll("input.sup"),supL=c.querySelector(".setl.sup");
+      updSup=function(){var ds=V.draft[m.id].sets,w=0,l=0,ok=true;for(var k=0;k<2;k++){var a=ds[k].a,b=ds[k].b;if(a===""||b===""||+a===+b){ok=false;break;}if(+a>+b)w++;else l++;}var show=ok&&w===1&&l===1;for(var q=0;q<supIn.length;q++)supIn[q].style.visibility=show?"visible":"hidden";if(supL)supL.style.visibility=show?"visible":"hidden";};
+      updSup();
+    }
     if(!rd)c.appendChild(H("div","edm","En attente des résultats précédents"));
+    else if(editing&&SM){
+      var msg2=H("div","edm bad","");
+      c.appendChild(msg2);
+      c.appendChild(B("✔ Valider le score","big okb",function(){
+        var ds=V.draft[m.id].sets,out=[],wa=0,wb=0,ga=0,gb=0;
+        for(var k=0;k<2;k++){var a=ds[k].a,b=ds[k].b;
+          if(a===""||b===""){msg2.textContent="Écris le score des deux sets.";return;}
+          if(+a===+b){msg2.textContent="Un set ne peut pas finir à égalité (set "+(k+1)+").";return;}
+          out.push([+a,+b]);ga+=+a;gb+=+b;if(+a>+b)wa++;else wb++;}
+        if(wa===1&&wb===1){var a3=ds[2].a,b3=ds[2].b;
+          if(a3===""||b3===""){msg2.textContent="Un set partout : écris le score du super jeu décisif.";return;}
+          if(+a3===+b3){msg2.textContent="Le super jeu décisif a un vainqueur.";return;}
+          out.push([+a3,+b3]);if(+a3>+b3){wa++;ga++;}else{wb++;gb++;}}
+        S.scores[m.id]={a:String(wa),b:String(wb),ga:String(ga),gb:String(gb),sets:out};delete V.draft[m.id];delete V.edit[m.id];refresh();skin(true);}));
+      if(done)c.appendChild(B("Annuler","chipx",function(){delete V.draft[m.id];delete V.edit[m.id];skin(true);}));
+    }
     else if(editing){
       var msg=H("div","edm bad","");
       c.appendChild(msg);

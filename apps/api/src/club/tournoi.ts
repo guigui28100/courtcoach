@@ -12,14 +12,20 @@ export function sanitizeTournoi(raw: unknown): Record<string, unknown> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new BadRequestException("Tournoi invalide.");
   const r = raw as Record<string, unknown>;
   const names = Array.isArray(r.names) ? r.names.slice(0, 200).map((x) => str(x, 40)) : [];
-  const scores: Record<string, { a: string; b: string }> = {};
+  const scores: Record<string, { a: string; b: string; ga?: string; gb?: string; sets?: number[][] }> = {};
   if (r.scores && typeof r.scores === "object" && !Array.isArray(r.scores)) {
     const entries = Object.entries(r.scores as Record<string, unknown>).slice(0, 1200);
     for (const [k, v] of entries) {
       if (!/^[A-Za-z0-9_.:-]{1,40}$/.test(k) || !v || typeof v !== "object") continue;
       const o = v as Record<string, unknown>;
       const digits = (x: unknown) => (typeof x === "string" || typeof x === "number" ? String(x).replace(/\D/g, "").slice(0, 2) : "");
-      scores[k] = { a: digits(o.a), b: digits(o.b) };
+      const sc: { a: string; b: string; ga?: string; gb?: string; sets?: number[][] } = { a: digits(o.a), b: digits(o.b) };
+      if (Array.isArray(o.sets)) {
+        sc.sets = o.sets.slice(0, 3).map((z) => (Array.isArray(z) ? [int(z[0], 0, 99, 0), int(z[1], 0, 99, 0)] : [0, 0]));
+        sc.ga = digits(o.ga);
+        sc.gb = digits(o.gb);
+      }
+      scores[k] = sc;
     }
   }
   const optIn = r.opt && typeof r.opt === "object" ? (r.opt as Record<string, unknown>) : {};

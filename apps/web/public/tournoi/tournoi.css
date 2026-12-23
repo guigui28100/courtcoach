@@ -318,3 +318,10 @@ body[data-pr=poster] #printp,body[data-pr=poster] #posterwrap .hint,body[data-pr
 #tournoi-root .early{border:2px solid var(--win);background:var(--win-soft);padding:12px;display:grid;gap:6px;font-size:14px}
 #tournoi-root .early b{font-family:var(--serif);font-size:19px;color:var(--win)}
 #tournoi-root .early p{margin:0}
+
+#tournoi-root .sctl.sets{display:flex;gap:6px;grid-template-columns:none}
+#tournoi-root .sctl.sets input{width:50px;min-height:46px;font-size:22px;padding:0}
+#tournoi-root .sctl.sets .setl{width:50px;text-align:center;font-size:11px;color:var(--muted,#667)}
+#tournoi-root .sctl.sets input.sup,#tournoi-root .sctl.sets .setl.sup{border-style:dashed}
+#tournoi-root .sfix.sets{font-size:1.3em;letter-spacing:.05em}
+#tournoi-root td.sumc{font-weight:700;text-align:center}
