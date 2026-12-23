@@ -66,6 +66,13 @@ describe("Aide au tournoi d'une animation (rattachée à l'événement)", () => 
     await A.coach.put(`/api/club/tournoi/${anim}`).set(ORIGIN).send({}).expect(400);
   });
 
+  it("les scores set par set sont gardés et nettoyés", async () => {
+    await A.coach.put(`/api/club/tournoi/${anim}`).set(ORIGIN).send({ data: state({ opt: { jeux: "2s3", points: "9", temps: "20" }, scores: { "m1": { a: "2", b: "1", ga: "11", gb: "9", sets: [[6, 3], [4, 6], [10, 7], [1, 1]] } } }) }).expect(200);
+    const d = (await A.coach.get(`/api/club/tournoi/${anim}`).set(ORIGIN).expect(200)).body.data;
+    expect(d.opt.jeux).toBe("2s3");
+    expect(d.scores.m1).toEqual({ a: "2", b: "1", ga: "11", gb: "9", sets: [[6, 3], [4, 6], [10, 7]] });
+  });
+
   it("le tournoi disparaît quand on supprime l'animation, et la tâche nocturne efface un tournoi trop ancien", async () => {
     await A.coach.put(`/api/club/tournoi/${anim}`).set(ORIGIN).send({ data: state() }).expect(200);
     await A.coach.delete(`/api/club/tournoi/${anim}`).set(ORIGIN).expect(200);
