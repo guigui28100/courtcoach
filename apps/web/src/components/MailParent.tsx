@@ -94,13 +94,14 @@ export function richMailHtml(m: RichMail) {
 
 // Les moyens d'ouvrir le message : messagerie de l'ordinateur / du téléphone (mailto), Gmail, Outlook (sites ouverts SEULEMENT si le coach clique), ou copie du texte à coller dans n'importe quelle messagerie.
 // Avec `rich` : un bouton « Copier le message mis en forme » ; Gmail et Outlook s'ouvrent alors avec l'adresse et l'objet, SANS texte (le message mis en forme se colle avec Ctrl+V).
-export function MailLinks({ to, subject, lines, rich }: { to: string; subject: string; lines: string[]; rich?: RichMail }) {
+export function MailLinks({ to, subject, lines, rich, bcc }: { to: string; subject: string; lines: string[]; rich?: RichMail; bcc?: string }) {
   const [copied, setCopied] = useState("");
   const text = lines.join("\n"), q = (x: string) => encodeURIComponent(x);
-  const mailto = `mailto:${to}?subject=${q(subject)}&body=${q(lines.join("\r\n"))}`;
+  const bc = bcc ? `&bcc=${q(bcc)}` : "";
+  const mailto = `mailto:${to}?${bcc ? `bcc=${q(bcc)}&` : ""}subject=${q(subject)}&body=${q(lines.join("\r\n"))}`;
   const body = rich ? "" : `&body=${q(text)}`;
-  const gmail = `https://mail.google.com/mail/?view=cm&fs=1&to=${q(to)}&su=${q(subject)}${body}`;
-  const outlook = `https://outlook.live.com/mail/0/deeplink/compose?to=${q(to)}&subject=${q(subject)}${body}`;
+  const gmail = `https://mail.google.com/mail/?view=cm&fs=1&to=${q(to)}${bc}&su=${q(subject)}${body}`;
+  const outlook = `https://outlook.live.com/mail/0/deeplink/compose?to=${q(to)}${bc}&subject=${q(subject)}${body}`;
   async function copy(what: string, value: string) {
     try { await navigator.clipboard.writeText(value); setCopied(what); } catch { setCopied("erreur"); }
     setTimeout(() => setCopied(""), 4000);
@@ -125,7 +126,7 @@ export function MailLinks({ to, subject, lines, rich }: { to: string; subject: s
       </span>
       <span className="flex flex-wrap gap-2">
         <button type="button" className="btn-outline btn-sm" onClick={() => copy("message", `Objet : ${subject}\n\n${text}`)}>📋 Copier le message (texte simple)</button>
-        <button type="button" className="btn-outline btn-sm" onClick={() => copy("adresse", to)}>📋 Copier l'adresse</button>
+        <button type="button" className="btn-outline btn-sm" onClick={() => copy("adresse", bcc || to)}>{bcc ? "📋 Copier les adresses (copie cachée)" : "📋 Copier l'adresse"}</button>
       </span>
       <small className="hint" role="status">{copied === "erreur" ? "La copie n'a pas marché : sélectionne le texte à la main." : copied === "rich" ? "✅ Message mis en forme copié : ouvre Gmail, Outlook ou Orange (adresse et objet déjà remplis avec Gmail), puis colle avec Ctrl+V." : copied ? `✅ ${copied === "message" ? "Message copié" : "Adresse copiée"} : colle-le dans ta messagerie (Orange, Yahoo, Gmail…).` : rich ? "1) Copie le message mis en forme. 2) Ouvre ta messagerie (Gmail ou Outlook : adresse et objet déjà remplis). 3) Colle avec Ctrl+V, relis, envoie. Le texte simple reste disponible en secours." : "Si ta messagerie ne s'ouvre pas (cas fréquent avec Orange ou Wanadoo), utilise Gmail, Outlook ou la copie."}</small>
     </span>
