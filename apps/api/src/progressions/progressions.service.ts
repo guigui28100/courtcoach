@@ -42,6 +42,8 @@ const checks = (v: unknown, ids: string[]) => {
 };
 const STATUS = ["p", "a", "r", "e"]; // présent · absent · en retard · excusé
 const players = (v: unknown) => { const seen = new Set<string>(); const out: string[] = []; if (Array.isArray(v)) for (const x of v) { const n = str(x, 30); const k = n.toLowerCase(); if (n && !seen.has(k) && out.length < 40) { seen.add(k); out.push(n); } } return out; };
+// Adresses e-mail des parents du groupe pour le prévenir : une liste SANS nom d'enfant, 60 au plus, dédoublonnée ; visible du seul prof
+const emails = (v: unknown) => { const seen = new Set<string>(); const out: string[] = []; if (Array.isArray(v)) for (const x of v) { const m = str(x, 120).toLowerCase(); if (/^[^\s@,;<>]{1,64}@[^\s@,;<>]{1,100}\.[a-z]{2,}$/.test(m) && !seen.has(m) && out.length < 60) { seen.add(m); out.push(m); } } return out; };
 const roll = (v: unknown, names: string[]) => {
   const out: Record<string, Record<string, string>> = {};
   if (v && typeof v === "object" && !Array.isArray(v)) for (const [d, day] of Object.entries(v as Record<string, unknown>).sort().reverse().slice(0, 80)) {
@@ -70,10 +72,11 @@ export function sanitizeProgression(raw: unknown): { groups: unknown[] } {
     seen.add(id);
     const sessions = Array.isArray(o.sessions) ? o.sessions : [];
     if (sessions.length > MAX_SESSIONS) throw new BadRequestException(`${MAX_SESSIONS} séances au plus par groupe.`);
-    const names = players(o.players);
+    const names = players(o.players), mails = emails(o.emails);
     return {
       id, name: str(o.name, 60) || "Groupe", level: str(o.level, 60), size: names.length || int(o.size, 0, 60, 0),
       players: names, // prénoms seulement, pour l'appel
+      ...(mails.length ? { emails: mails } : {}),
       appel: roll(o.appel, names), // { "2026-11-19": { "Léa": "p" | "a" | "e" } } : les 80 dernières séances
       minutes: int(o.minutes, 20, 180, 60),
       bilan: bilan(o.bilan), // niveau de chaque thème au départ : 0 non maîtrisé · 1 en cours · 2 en maîtrise · 3 point fort
