@@ -79,6 +79,9 @@ model User {
   clubMember    Boolean   @default(false) // adulte : se déclare adhérent du TC Houdan (tarif des cours particuliers)
   profProfile   ProfProfile?
   signature     String?   // signature du coach (image PNG dessinée), affichée en bas des bulletins
+  courtAccess   Boolean   @default(false) // adulte : le club l'a autorisé à réserver un terrain (décision du coach)
+  courtBookings CourtBooking[] @relation("CourtBooker")
+  courtPartner  CourtBooking[] @relation("CourtPartner")
 
   refreshTokens RefreshToken[]
   accesses      PlayerAccess[]
@@ -745,4 +748,25 @@ model FormResponse {
   data      Json
 
   @@index([formId, createdAt])
+}
+
+// Réservation d'un terrain par un adhérent : 1 heure, avec un autre adhérent ou un joueur extérieur (10 €, réglé au club). Jamais deux réservations sur le même terrain au même moment.
+model CourtBooking {
+  id        String   @id @default(cuid())
+  court     Int      // 1 à 4
+  date      String   // AAAA-MM-JJ
+  startMin  Int      // minutes depuis minuit (9 h = 540)
+  endMin    Int
+  bookerId  String
+  booker    User     @relation("CourtBooker", fields: [bookerId], references: [id], onDelete: Cascade)
+  partnerId String?
+  partner   User?    @relation("CourtPartner", fields: [partnerId], references: [id], onDelete: SetNull)
+  guestName String   @default("") // joueur extérieur au club : prénom seulement
+  guestFee  Int      @default(0)  // 10 € à régler au club (aucun paiement sur le site)
+  guestPaid Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@unique([court, date, startMin])
+  @@index([bookerId])
+  @@index([date])
 }

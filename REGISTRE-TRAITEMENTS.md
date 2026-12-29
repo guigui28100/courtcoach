@@ -88,3 +88,9 @@ Mise à jour du 23/12/2026 : chaque groupe peut aussi garder une liste d'ADRESSE
 - Accès : formulaire public (6 envois par minute et par adresse) ; lecture, réglage et suppression réservés au COACH seul (403 pour tous les autres rôles, test `forms.e2e-spec.ts`). Prix recalculé par le serveur.
 - Conservation : tables `CustomForm` et `FormResponse` ; les réponses sont effacées 18 mois après l'envoi, ou avec le formulaire quand le coach le supprime.
 - Exports : fichiers Excel et feuilles de présence fabriqués dans le navigateur du coach. Décidé avec le coach le 22/12/2026.
+
+## Réservation des terrains (adultes autorisés)
+- Finalité : permettre aux adhérents adultes que le coach autorise de réserver un terrain (créneaux d'1 h, 4 jours à l'avance, une réservation à la fois, avec un partenaire) en voyant les terrains déjà pris.
+- Données : date, heure, terrain, compte de la personne qui réserve, partenaire (autre adhérent autorisé, ou joueur extérieur : prénom seulement), indication « 10 € payés » cochée par le coach pour un extérieur. Aucun paiement en ligne. Jamais de donnée d'enfant.
+- Accès : le coach autorise chaque compte adulte (`courtAccess`) ; les adultes autorisés voient les noms sur la grille ; coach, président, bureau et entraîneurs voient la grille ; le coach et le président annulent. Test `courts.e2e-spec.ts`.
+- Conservation : table `CourtBooking` ; effacée avec le compte, quand l'accès est retiré (réservations à venir) et automatiquement 12 mois après la date. Décidé avec le coach le 29/12/2026.

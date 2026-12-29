@@ -17,6 +17,8 @@ export class ClubController {
   @Roles(Role.COACH, Role.PRESIDENT, Role.TRAINER) @Get("my-schedule") mySchedule(@CurrentUser() u: AuthUser) { return this.svc.mySchedule(u.id); }
   @Roles(Role.COACH, Role.PRESIDENT) @Get("events-of/:userId") eventsOf(@Param("userId") id: string) { return this.svc.eventsOf(id); }
   @Roles(Role.COACH, Role.PRESIDENT) @Get("staff") staff() { return this.svc.staff(); }
+  // Vue d'ensemble : tous les cours de tous les profs (lecture seule)
+  @Roles(Role.COACH, Role.PRESIDENT, Role.BUREAU, Role.TRAINER) @Get("schedules") schedules() { return this.svc.allSchedules(); }
   @Roles(Role.COACH, Role.PRESIDENT) @Get("schedule/:userId") scheduleOf(@Param("userId") id: string) { return this.svc.scheduleOf(id); }
   @Roles(Role.COACH, Role.PRESIDENT) @Put("schedule/:userId") @HttpCode(200) setSchedule(@Param("userId") id: string, @Body() dto: ScheduleDto) { return this.svc.setSchedule(id, dto.items); }
   @Put("teams") @HttpCode(200) teams(@Body() dto: TeamCountsDto) { return this.svc.setTeams(dto.counts); }
