@@ -46,6 +46,11 @@ describe("Fiche annuelle du joueur", () => {
     await A.coach.put(url(p1)).set(ORIGIN).send({ fields: { "mauvaise clé!": "x" } }).expect(400);
     await A.coach.put(url(p1)).set(ORIGIN).send({ fields: { synthese: "x".repeat(1501) } }).expect(400);
   });
+  it("un calendrier semaine par semaine peut être plus long qu'un texte ordinaire", async () => {
+    const cal = Array.from({ length: 33 }, () => "ent|Entraînement + stage de la semaine (texte volontairement long)").join("\n");
+    await A.coach.put(url(p1)).set(ORIGIN).send({ fields: { progT3: cal } }).expect(200);
+    await A.coach.put(url(p1)).set(ORIGIN).send({ fields: { synthese: cal } }).expect(400); // les autres champs restent à 1 500
+  });
   it("les textes disparaissent avec la fiche du joueur", async () => {
     await A.coach.delete(`/api/players/${p1}`).set(ORIGIN).expect(204);
     expect(await prisma.clubSetting.count({ where: { key: { startsWith: `fiche:${p1}:` } } })).toBe(0);
