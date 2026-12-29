@@ -222,3 +222,6 @@ export class GesturesDto {
   @IsArray() @ArrayMaxSize(8) @ValidateNested({ each: true }) @Type(() => GestureItemDto) custom: GestureItemDto[];
   @IsOptional() @IsObject() notes?: Record<string, string>;
 }
+
+// Fiche annuelle du joueur : textes saisis ou corrigés par le coach (clés fixes, texte court)
+export class FicheDto { @IsObject() fields: Record<string, string>; }

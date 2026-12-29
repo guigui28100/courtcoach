@@ -197,6 +197,7 @@ export function Bulletins({ p }: { p: Player }) {
   return (
     <div className="grid gap-3">
       <p className="hint m-0">Un bulletin est créé pour chaque trimestre évalué. Tu peux l'imprimer ou l'enregistrer en PDF. La famille le voit aussi dans son espace.</p>
+      <div className="card flex flex-wrap items-center justify-between gap-3"><div><strong>Fiche annuelle · saison {currentSeason().replace("-", "–")}</strong><p className="m-0 text-sm text-muted">Un document de 5 pages : couverture, axes prioritaires, objectifs, bilan des trimestres, compétition.</p></div><Link to={`/coach/centre/${p.id}/fiche/${currentSeason()}`} className="btn-clay btn-sm no-underline">Ouvrir la fiche annuelle</Link></div>
       <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2">
         {[...evals].sort((a, b) => (a.season === b.season ? a.trimester - b.trimester : a.season < b.season ? -1 : 1)).map((e: Evaluation) => {
           const pp = previousPeriod(e.season, e.trimester);

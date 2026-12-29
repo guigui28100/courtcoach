@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query
 import { AuthUser } from "../common/auth.types";
 import { Role } from "@prisma/client";
 import { CurrentUser, Roles } from "../common/decorators";
-import { GesturesDto, CheckpointDto, ConsentDto, OnlineConsentDto, CreatePlayerDto, EvaluationDto, GoalDto, InvitationDto, DeclaredMatchDto, MatchCommentDto, MatchDto, TournamentReportDto, SelfEvaluationDto, StarsDayDto, StarLineDto, QualitiesDto, FamilyInfoDto, GoalTemplateDto, SignatureDto, UpdateGoalDto, UpdatePlayerDto } from "./dto";
+import { FicheDto, GesturesDto, CheckpointDto, ConsentDto, OnlineConsentDto, CreatePlayerDto, EvaluationDto, GoalDto, InvitationDto, DeclaredMatchDto, MatchCommentDto, MatchDto, TournamentReportDto, SelfEvaluationDto, StarsDayDto, StarLineDto, QualitiesDto, FamilyInfoDto, GoalTemplateDto, SignatureDto, UpdateGoalDto, UpdatePlayerDto } from "./dto";
 import { PlayersService } from "./players.service";
 import { TournamentReportsService } from "./reports.service";
 
@@ -19,6 +19,9 @@ export class PlayersController {
   @Roles(Role.GUARDIAN) @Put("players/:id/renseignements") familyInfo(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() dto: FamilyInfoDto) { return this.svc.updateFamilyInfo(u, id, dto); }
   // Signature du coach, en bas des bulletins : écriture réservée au coach ; lecture par ceux qui ont accès à la fiche
   @Roles(Role.COACH, Role.TRAINER) @Put("players/:id/gestures") setGestures(@CurrentUser() u: AuthUser, @Param("id") id: string, @Body() dto: GesturesDto) { return this.svc.setGestures(u, id, dto); }
+  // Fiche annuelle (document du Centre) : coach et entraîneurs de CE joueur seulement
+  @Roles(Role.COACH, Role.TRAINER) @Get("players/:id/fiche/:season") getFiche(@CurrentUser() u: AuthUser, @Param("id") id: string, @Param("season") season: string) { return this.svc.getFiche(u, id, season); }
+  @Roles(Role.COACH, Role.TRAINER) @Put("players/:id/fiche/:season") setFiche(@CurrentUser() u: AuthUser, @Param("id") id: string, @Param("season") season: string, @Body() dto: FicheDto) { return this.svc.setFiche(u, id, season, dto); }
   @Roles(Role.COACH) @Put("signature") setSignature(@CurrentUser() u: AuthUser, @Body() dto: SignatureDto) { return this.svc.setSignature(u, dto.image); }
   @Roles(Role.COACH) @Delete("signature") @HttpCode(204) clearSignature(@CurrentUser() u: AuthUser) { return this.svc.clearSignature(u); }
   @Roles(Role.COACH) @Get("signature") mySignature(@CurrentUser() u: AuthUser) { return this.svc.mySignature(u); }

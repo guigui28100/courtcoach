@@ -94,3 +94,9 @@ Mise à jour du 23/12/2026 : chaque groupe peut aussi garder une liste d'ADRESSE
 - Données : date, heure, terrain, compte de la personne qui réserve, partenaire (autre adhérent autorisé, ou joueur extérieur : prénom seulement), indication « 10 € payés » cochée par le coach pour un extérieur. Aucun paiement en ligne. Jamais de donnée d'enfant.
 - Accès : le coach autorise chaque compte adulte (`courtAccess`) ; les adultes autorisés voient les noms sur la grille ; coach, président, bureau et entraîneurs voient la grille ; le coach et le président annulent. Test `courts.e2e-spec.ts`.
 - Conservation : table `CourtBooking` ; effacée avec le compte, quand l'accès est retiré (réservations à venir) et automatiquement 12 mois après la date. Décidé avec le coach le 29/12/2026.
+
+## Fiche annuelle du joueur (Centre de compétition)
+- Finalité : document individuel imprimable (objectifs, bilan des trimestres, compétition) pour le suivi d'un jeune du Centre.
+- Données : textes écrits par le coach ou l'entraîneur (synthèse, priorités, objectifs) + données déjà présentes dans la fiche (évaluations, objectifs, matchs). Jamais la santé ni les notes privées.
+- Accès : le coach et les entraîneurs de CE joueur seulement (403 pour familles, adultes, jeunes). Test `fiche.e2e-spec.ts`.
+- Conservation : table `ClubSetting` (clé `fiche:<joueur>:<saison>`) ; effacée avec la fiche du joueur. Décidé avec le coach le 29/12/2026.
