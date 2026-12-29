@@ -101,7 +101,7 @@ export class PlayersService {
   async setFiche(user: AuthUser, id: string, season: string, dto: FicheDto) {
     await this.assertStaffFor(user, id);
     const entries = Object.entries(dto.fields ?? {});
-    if (entries.length > 60) throw new BadRequestException("Trop de champs");
+    if (entries.length > 140) throw new BadRequestException("Trop de champs");
     const fields: Record<string, string> = {};
     for (const [k, v] of entries) {
       if (!/^[a-z0-9_-]{1,30}$/i.test(k) || typeof v !== "string") throw new BadRequestException("Champ invalide");

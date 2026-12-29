@@ -6,9 +6,9 @@ import { useFollowUp } from "../components/Suivi";
 import { PrintHost } from "../components/ProgressionViews";
 import { BackLink, ClubLogo, Empty } from "../components/ui";
 import { HOLIDAYS_ZONE_C } from "../schoolDays";
-import { AXES, EVAL_AXES, Goal, Player, STATUS, axisAverage, currentSeason, fmtAvg, fullName, goalApplies, inPeriod, matchStats, ageOf, statusAt, TRIMESTER_MONTHS } from "../types";
+import { AXES, EVAL_AXES, Goal, Player, STATUS, axisAverage, currentSeason, fmtAvg, fullName, goalApplies, inPeriod, matchStats, ageOf, statusAt, checkpointAt, TRIMESTER_MONTHS } from "../types";
 
-// Fiche annuelle du joueur du Centre de compétition : un document A4 de 5 à 9 pages fabriqué avec ce qui est déjà saisi
+// Fiche annuelle du joueur du Centre de compétition : un document A4 de 8 à 20 pages fabriqué avec ce qui est déjà saisi
 // (bilan de départ, objectifs, bulletins, matchs). Réservé au coach et aux entraîneurs ; rien n'est envoyé ailleurs.
 const W = 794, H = 1123;
 const INK = "#1c2230", GOLD = "#8a5a1a", SAND = "#f6f3ee", LINE = "#d9d2c3";
@@ -78,6 +78,60 @@ function ProgPage({ n, total, player, season, t, real, rows, weeks }: { n: numbe
   );
 }
 
+// ----- Bilan d'un trimestre, bilan par thème, priorités du trimestre suivant -----
+const ORD = (t: number) => (t === 1 ? "1er" : `${t}e`);
+const NUMCOL = ["#e0663a", "#2f9aa8", "#4a5aa8"];
+const Muted = ({ children }: { children: ReactNode }) => <span style={{ color: "#9a927f", fontStyle: "italic" }}>{children}</span>;
+
+function BilanPage({ n, total, player, season, t, rk, prios, synthese, vie }: { n: number; total: number; player: Player; season: string; t: number; rk: { start: string; now: string; goal: string }; prios: string[]; synthese: string; vie: string }) {
+  return (
+    <Page n={n} total={total} player={player} season={season} title={`Bilan du ${ORD(t)} trimestre`} sub="Avancement, synthèse et vie au club">
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+        <Card label="Avancement vers l'objectif annuel" color="#e0663a" min={190}>
+          <table style={{ width: "100%", fontSize: 13, borderCollapse: "collapse" }}>
+            <thead><tr style={{ color: "#6b6556", fontSize: 10.5, textAlign: "left" }}><th /><th style={{ padding: "2px 4px" }}>DÉBUT DE SAISON</th><th style={{ padding: "2px 4px" }}>AU BILAN</th><th style={{ padding: "2px 4px" }}>OBJECTIF FIN AOÛT</th></tr></thead>
+            <tbody><tr><td style={{ fontWeight: 700, padding: "12px 4px" }}>Classement</td><td style={{ fontSize: 20, fontWeight: 700 }}>{rk.start || "—"}</td><td style={{ fontSize: 20, fontWeight: 700 }}>{rk.now || "—"}</td><td style={{ fontSize: 20, fontWeight: 700, color: "#e0663a" }}>{rk.goal || "—"}</td></tr></tbody>
+          </table>
+        </Card>
+        <Card label={`Priorités du ${ORD(t)} trimestre`} color="#2f9aa8" min={190}>
+          {[0, 1, 2].map((i) => <div key={i} style={{ display: "flex", gap: 14, padding: "8px 0", fontSize: 14 }}><b style={{ color: "#2f9aa8" }}>0{i + 1}</b>{prios[i] || <Muted>À définir</Muted>}</div>)}
+        </Card>
+      </div>
+      <div style={{ marginTop: 14 }}><Card label="Synthèse du trimestre" color="#e0663a" min={250}><div style={{ fontSize: 15, lineHeight: 1.5, whiteSpace: "pre-line" }}>{synthese || <Muted>À compléter avec le coach.</Muted>}</div></Card></div>
+      <div style={{ marginTop: 14 }}><Card label="Vie au club • Scolarité" color="#4a5aa8" min={150}><div style={{ fontSize: 14.5, lineHeight: 1.5, whiteSpace: "pre-line" }}>{vie || <Muted>À compléter avec le coach.</Muted>}</div></Card></div>
+    </Page>
+  );
+}
+
+type ThemeRow = { axis: string; color: string; goal: string; text: string };
+function ThemesPage({ n, total, player, season, t, rows, part, parts }: { n: number; total: number; player: Player; season: string; t: number; rows: ThemeRow[]; part: number; parts: number }) {
+  const lab = (x: string) => <div style={{ fontSize: 10.5, letterSpacing: ".1em", color: "#6b6556", fontWeight: 700, marginBottom: 6 }}>{x}</div>;
+  return (
+    <Page n={n} total={total} player={player} season={season} title={`Bilan par thème${parts > 1 ? ` (${part}/${parts})` : ""}`} sub={`Objectifs fixés en début de saison et bilan du ${ORD(t)} trimestre`}>
+      <div style={{ display: "grid", gridTemplateColumns: "180px 1fr 1fr", gap: 12 }}><span />{lab("OBJECTIF FIXÉ")}{lab("BILAN DU " + ORD(t).toUpperCase() + " TRIMESTRE")}</div>
+      <div style={{ display: "grid", gap: 10 }}>
+        {rows.map((r, i) => (
+          <div key={i} style={{ display: "grid", gridTemplateColumns: "180px 1fr 1fr", gap: 12, border: `1px solid ${LINE}`, borderRadius: 6, minHeight: 150, background: "#fff" }}>
+            <div style={{ background: SAND, padding: 14, display: "grid", alignContent: "center", borderRight: `1px solid ${LINE}` }}><div style={{ color: r.color, fontSize: 10.5, letterSpacing: ".1em", fontWeight: 800, textTransform: "uppercase" }}>● {r.axis}</div></div>
+            <div style={{ padding: "12px 4px", fontSize: 13, color: "#655d4d", display: "grid", alignContent: "center", lineHeight: 1.4 }}>{r.goal}</div>
+            <div style={{ padding: "12px 12px 12px 4px", fontSize: 13.5, display: "grid", alignContent: "center", lineHeight: 1.45, whiteSpace: "pre-line" }}>{r.text || <Muted>À compléter.</Muted>}</div>
+          </div>
+        ))}
+      </div>
+    </Page>
+  );
+}
+
+function PrioPage({ n, total, player, season, t, items }: { n: number; total: number; player: Player; season: string; t: number; items: string[] }) {
+  return (
+    <Page n={n} total={total} player={player} season={season} title={`Priorités du ${ORD(t)} trimestre`} sub={`Axes de travail retenus à l'issue du bilan du ${ORD(t - 1)} trimestre`}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 14 }}>
+        {[0, 1, 2].map((i) => <div key={i} style={{ border: `1px solid ${LINE}`, borderRadius: 14, padding: 20, minHeight: 560, background: "#fff" }}><div style={{ width: 54, height: 54, borderRadius: 54, background: NUMCOL[i], color: "#fff", display: "grid", placeItems: "center", fontWeight: 800, fontSize: 18 }}>0{i + 1}</div><div style={{ marginTop: 18, fontSize: 19, lineHeight: 1.35, whiteSpace: "pre-line" }}>{items[i] || <Muted>À définir</Muted>}</div></div>)}
+      </div>
+    </Page>
+  );
+}
+
 export default function FicheAnnuelle() {
   const { id = "", season = currentSeason() } = useParams();
   const [p, setP] = useState<Player | null>(null);
@@ -88,6 +142,7 @@ export default function FicheAnnuelle() {
   const [loaded, setLoaded] = useState(false);
   const [formOpen, setFormOpen] = useState(true);
   const [progT, setProgT] = useState(1);
+  const [bilT, setBilT] = useState(1);
   const [progReal, setProgReal] = useState(false);
   const [state, setState] = useState<"" | "dirty" | "saving" | "saved" | "error">("");
   const { evals, matches } = useFollowUp(id);
@@ -113,11 +168,17 @@ export default function FicheAnnuelle() {
   const priorities = lines(start?.improve).slice(0, 3);
   const total = 5;
   const ff = (k: string, def: string) => (draft[k]?.trim() ? draft[k] : def);
+  const orderedGoals = AXES.flatMap((a) => goals.filter((g) => g.axis === a.key));
+  const axisOf = (g: Goal) => AXES.find((a) => a.key === g.axis)!;
+  const bk = (t: number, i: number) => `bt${t}-${i}`;
+  const goalBilanDef = (g: Goal, t: number) => { const c = checkpointAt(g, t); if (!c) return ""; return `${STATUS[c.status].label}${c.comment ? " : " + c.comment : ""}`; };
   const defs: Record<string, string> = {
     synthese: start?.appreciation?.trim() ?? "",
     forts: lines(start?.strengths).join("\n"), progresser: lines(start?.improve).join("\n"),
     prio1: priorities[0] ?? "", prio2: priorities[1] ?? "", prio3: priorities[2] ?? "",
     entraineur: "le professeur du club", objectif: p.targetRanking ?? "", depart: p.ranking ?? "",
+    rkStart: p.ranking ?? "",
+    ...Object.fromEntries([1, 2, 3].flatMap((t) => [[`rkT${t}`, p.ranking ?? ""], [`bsynT${t}`, ev(t)?.appreciation?.trim() ?? ""], [`vieT${t}`, ""], ...[1, 2, 3].flatMap((i) => [[`bprioT${t}-${i}`, ""], [`prioT${t}-${i}`, ""]]), ...orderedGoals.map((g, i) => [bk(t, i), goalBilanDef(g, t)])])),
     ...Object.fromEntries(AXES.map((a) => [`obj-${a.key}`, goals.filter((g) => g.axis === a.key).map((g) => g.title).join("\n")])),
   };
   const val = (k: string) => ff(k, defs[k] ?? "");
@@ -134,6 +195,7 @@ export default function FicheAnnuelle() {
       return m ? { type: "tmc", text: m.tournament } : base(i);
     });
   };
+  const bilanActive = (t: number) => t === 1 || !!ev(t) || orderedGoals.some((g) => checkpointAt(g, t)) || ["rkT", "bprioT", "bsynT", "vieT", "bt"].some((pre) => Object.keys(draft).some((k) => k.startsWith(`${pre}${t}`) && draft[k]?.trim()));
   const hasReal = (t: number) => !!draft[`realT${t}`]?.trim() || matches.some((m) => inPeriod(m.date, season, t));
   const radarOf = (t: number) => { const e = ev(t); const v: Record<string, number> = {}; EVAL_AXES.forEach((a) => { v[a.key] = axisAverage(e, a); }); return v; };
 
@@ -216,7 +278,15 @@ export default function FicheAnnuelle() {
   ];
 
   const prog = (t: number, real: boolean) => <ProgPage key={`p${t}${real ? "r" : ""}`} n={0} total={0} player={p} season={season} t={t} real={real} rows={rowsOf(t, real)} weeks={weeksOf(season, t)} />;
-  const ordered: ReactNode[] = [base[0], base[1], base[2], prog(1, false), ...(hasReal(1) ? [prog(1, true)] : []), base[3], prog(2, false), ...(hasReal(2) ? [prog(2, true)] : []), prog(3, false), ...(hasReal(3) ? [prog(3, true)] : []), base[4]];
+  const bilanPages = (t: number): ReactNode[] => {
+    const rows: ThemeRow[] = orderedGoals.map((g, i) => ({ axis: axisOf(g).label, color: axisOf(g).color, goal: g.title, text: val(bk(t, i)) }));
+    const parts = Math.max(1, Math.ceil(rows.length / 5));
+    const out: ReactNode[] = [<BilanPage key={`bil${t}`} n={0} total={0} player={p} season={season} t={t} rk={{ start: val("rkStart"), now: val(`rkT${t}`), goal: val("objectif") }} prios={[1, 2, 3].map((i) => val(`bprioT${t}-${i}`))} synthese={val(`bsynT${t}`)} vie={val(`vieT${t}`)} />];
+    for (let k = 0; k < parts; k++) out.push(<ThemesPage key={`th${t}-${k}`} n={0} total={0} player={p} season={season} t={t} rows={rows.slice(k * 5, k * 5 + 5)} part={k + 1} parts={parts} />);
+    return out;
+  };
+  const prioPage = (t: number) => <PrioPage key={`pr${t}`} n={0} total={0} player={p} season={season} t={t} items={[1, 2, 3].map((i) => val(`prioT${t}-${i}`))} />;
+  const ordered: ReactNode[] = [base[0], base[1], base[2], prog(1, false), ...(hasReal(1) ? [prog(1, true)] : []), base[3], ...bilanPages(1), prioPage(2), prog(2, false), ...(hasReal(2) ? [prog(2, true)] : []), ...(bilanActive(2) ? [...bilanPages(2), prioPage(3)] : []), prog(3, false), ...(hasReal(3) ? [prog(3, true)] : []), ...(bilanActive(3) ? bilanPages(3) : []), base[4]];
   const pages: ReactNode[] = ordered.map((pg, i) => (i > 0 && isValidElement(pg) ? cloneElement(pg as React.ReactElement<{ n: number; total: number }>, { n: i + 1, total: ordered.length }) : pg));
 
   return (
@@ -259,6 +329,19 @@ export default function FicheAnnuelle() {
               </div>);
           })}
         </div>
+      </details>
+      <details className="card mt-3">
+        <summary className="cursor-pointer font-semibold">Bilan et priorités de chaque trimestre</summary>
+        <p className="hint mt-2">À remplir à la fin de chaque trimestre. Les statuts et mots du coach sur les objectifs sont repris des évaluations ; tu peux tout corriger ici.</p>
+        <div className="mb-2 flex flex-wrap gap-2">{[1, 2, 3].map((t) => <button key={t} type="button" className={bilT === t ? "btn-ink btn-sm" : "btn-outline btn-sm"} onClick={() => setBilT(t)}>Bilan du trimestre {t}</button>)}</div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {([["rkStart", "Classement en début de saison", 1], [`rkT${bilT}`, "Classement au bilan", 1], ...[1, 2, 3].map((i) => [`bprioT${bilT}-${i}`, `Priorité ${i} de ce trimestre`, 2]), [`bsynT${bilT}`, "Synthèse du trimestre", 4], [`vieT${bilT}`, "Vie au club et scolarité", 3], ...(bilT < 3 ? [1, 2, 3].map((i) => [`prioT${bilT + 1}-${i}`, `Priorité ${i} du trimestre suivant`, 2]) : [])] as [string, string, number][]).map(([k, label, rows]) => (
+            <label key={k} className="grid gap-1 text-sm font-semibold">{label}<textarea className="field font-normal" rows={rows} maxLength={1500} value={draft[k] ?? defs[k] ?? ""} onChange={(e) => edit(k, e.target.value)} /></label>
+          ))}
+        </div>
+        {orderedGoals.length > 0 && <><h3 className="mb-1 mt-4 text-base">Bilan par thème : une case par objectif</h3><div className="grid gap-3">{orderedGoals.map((g, i) => (
+          <label key={g.id} className="grid gap-1 text-sm font-semibold"><span><span style={{ color: axisOf(g).color }}>● {axisOf(g).label}</span> · {g.title}</span><textarea className="field font-normal" rows={2} maxLength={1500} value={draft[bk(bilT, i)] ?? defs[bk(bilT, i)] ?? ""} onChange={(e) => edit(bk(bilT, i), e.target.value)} /></label>
+        ))}</div></>}
       </details>
       <div className="mt-4 overflow-x-auto"><div style={{ display: "grid", gap: 18, width: W, margin: "0 auto" }}>{pages.map((pg, i) => <div key={i} style={{ boxShadow: "0 2px 14px rgba(0,0,0,.18)", width: W, height: H }}>{pg}</div>)}</div></div>
       <PrintHost pages={printing ? pages : null} onDone={() => setPrinting(false)} />
