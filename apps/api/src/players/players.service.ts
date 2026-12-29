@@ -8,7 +8,7 @@ import { AuditService } from "../common/audit.service";
 import { AuthUser, isStaff } from "../common/auth.types";
 import { sha256, POLICY_VERSION } from "../auth/auth.service";
 import { offDayReason } from "./school-days";
-import { GesturesDto, FamilyInfoDto, GoalTemplateDto, QualitiesDto, STAR_NEG_REASONS, StarLineDto, CheckpointDto, ConsentDto, OnlineConsentDto, CreatePlayerDto, EvaluationDto, GoalDto, InvitationDto, DeclaredMatchDto, MatchCommentDto, MatchDto, SelfEvaluationDto, StarsDayDto, UpdateGoalDto, UpdatePlayerDto } from "./dto";
+import { FicheDto, GesturesDto, FamilyInfoDto, GoalTemplateDto, QualitiesDto, STAR_NEG_REASONS, StarLineDto, CheckpointDto, ConsentDto, OnlineConsentDto, CreatePlayerDto, EvaluationDto, GoalDto, InvitationDto, DeclaredMatchDto, MatchCommentDto, MatchDto, SelfEvaluationDto, StarsDayDto, UpdateGoalDto, UpdatePlayerDto } from "./dto";
 
 const INVITATION_TTL_MS = 7 * 24 * 3600 * 1000;
 const SEASON = /^\d{4}-\d{4}$/;
@@ -91,6 +91,28 @@ export class PlayersService {
   }
 
   // Gestes ajoutés par le coach (thèmes de la toile, rangés dans « Technique ») et précisions des coups habituels
+  // Fiche annuelle : textes du document, gardés dans ClubSetting (clé fiche:<joueur>:<saison>)
+  private ficheKey(id: string, season: string) { if (!/^\d{4}-\d{4}$/.test(season)) throw new BadRequestException("Saison invalide"); return `fiche:${id}:${season}`; }
+  async getFiche(user: AuthUser, id: string, season: string) {
+    await this.assertStaffFor(user, id);
+    const row = await this.prisma.clubSetting.findUnique({ where: { key: this.ficheKey(id, season) } });
+    return { fields: ((row?.value as { fields?: Record<string, string> } | null)?.fields) ?? {} };
+  }
+  async setFiche(user: AuthUser, id: string, season: string, dto: FicheDto) {
+    await this.assertStaffFor(user, id);
+    const entries = Object.entries(dto.fields ?? {});
+    if (entries.length > 60) throw new BadRequestException("Trop de champs");
+    const fields: Record<string, string> = {};
+    for (const [k, v] of entries) {
+      if (!/^[a-z0-9_-]{1,30}$/i.test(k) || typeof v !== "string") throw new BadRequestException("Champ invalide");
+      const t = v.replace(/\r/g, "").trim();
+      if (t.length > 1500) throw new BadRequestException("Texte trop long (1 500 caractères)");
+      if (t) fields[k] = t;
+    }
+    const key = this.ficheKey(id, season);
+    await this.prisma.clubSetting.upsert({ where: { key }, create: { key, value: { fields } }, update: { value: { fields } } });
+    return { fields };
+  }
   async setGestures(user: AuthUser, id: string, dto: GesturesDto) {
     await this.assertStaffFor(user, id);
     const slug = (label: string) => label.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 22).replace(/_+$/, "");
@@ -152,6 +174,7 @@ export class PlayersService {
     this.assertCoach(user);
     await this.prisma.$transaction([
       this.prisma.video.deleteMany({ where: { playerId: id } }),
+      this.prisma.clubSetting.deleteMany({ where: { key: { startsWith: `fiche:${id}:` } } }),
       this.prisma.player.delete({ where: { id } }),
     ]).catch(() => { throw new NotFoundException("Fiche introuvable"); });
     await this.prisma.tournamentDoc.deleteMany({ where: { players: { none: {} } } }); // un document qui ne concerne plus personne est supprimé
