@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { nowParis } from "../profs/planning";
-import { clashesWith, CLAY_COURTS, MAX_TEAMS, PlanEvent, TEAM_CATS } from "./club.constants";
+import { clashesWith, CLAY_COURTS, COURSE_LABEL, COURTS, MAX_TEAMS, PlanEvent, TEAM_CATS } from "./club.constants";
 import { PersonDto } from "./club.dto";
 import { sanitizeTournoi } from "./tournoi";
 import { ClubEventDto } from "./club.dto";
@@ -73,13 +73,28 @@ export class ClubService {
     if (!u || u.deletedAt || (u.role !== "TRAINER" && u.role !== "COACH")) throw new NotFoundException("Personne introuvable.");
   }
 
-  async setSchedule(userId: string, items: { weekday: number; start: string; end: string; label?: string; kind?: string }[]) {
+  // Tous les cours du club de tous les profs d'un coup (vue d'ensemble, lecture seule)
+  async allSchedules() {
+    const staff = await this.staff();
+    const rows = await this.prisma.clubSetting.findMany({ where: { key: { startsWith: "schedule:" } } });
+    const byId = new Map(rows.map((r) => [r.key.slice("schedule:".length), Array.isArray(r.value) ? r.value : []]));
+    return staff.map((u) => ({ ...u, items: byId.get(u.id) ?? [] }));
+  }
+
+  async setSchedule(userId: string, items: { weekday: number; start: string; end: string; label?: string; kind?: string; courts?: number[] }[]) {
     await this.staffOrFail(userId);
-    const out = items.map((i) => ({ weekday: i.weekday, start: i.start, end: i.end, label: (i.label ?? "").trim().replace(/\s+/g, " "), ...(i.kind ? { kind: i.kind } : {}) }));
+    const out = items.map((i) => ({ weekday: i.weekday, start: i.start, end: i.end, label: (i.label ?? "").trim().replace(/\s+/g, " "), ...(i.kind ? { kind: i.kind } : {}), ...(i.courts?.length ? { courts: [...new Set(i.courts)].filter((c) => COURTS.includes(c)).sort() } : {}) }));
     if (out.some((i) => i.end <= i.start)) throw new BadRequestException("L'heure de fin doit être après l'heure de début.");
     const m = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
     if (out.some((i) => "kind" in i && (m(i.start) % 30 || m(i.end) % 30))) throw new BadRequestException("Un cours du club commence et finit à l'heure ou à la demi-heure.");
     for (const a of out) for (const b of out) if (a !== b && a.weekday === b.weekday && m(a.start) < m(b.end) && m(a.end) > m(b.start)) throw new BadRequestException("Deux cours se chevauchent ce jour-là : déplace ou supprime l'un des deux.");
+    // Un même terrain ne peut pas accueillir deux cours en même temps, même chez deux profs différents
+    const others = (await this.allSchedules()).filter((u) => u.id !== userId);
+    const DAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+    for (const a of out) for (const c of ("courts" in a ? a.courts : []) as number[]) for (const o of others) for (const b of o.items as { weekday: number; start: string; end: string; label?: string; kind?: string; courts?: number[] }[]) {
+      if (b.weekday === a.weekday && (b.courts ?? []).includes(c) && m(a.start) < m(b.end) && m(a.end) > m(b.start))
+        throw new BadRequestException(`Le court ${c} est déjà pris le ${DAYS[a.weekday]} de ${b.start.replace(":", " h ")} à ${b.end.replace(":", " h ")} par ${o.firstName || "un autre prof"} (${b.label || COURSE_LABEL[b.kind ?? ""] || "cours"}).`);
+    }
     await this.prisma.clubSetting.upsert({ where: { key: `schedule:${userId}` }, update: { value: out }, create: { key: `schedule:${userId}`, value: out } });
     return out;
   }

@@ -5,6 +5,7 @@ import { Err, Page, PageHead } from "../components/ui";
 import { buildPages, DocChoice } from "../components/ProgressionDoc";
 import { Bilan } from "../components/ProgressionBilan";
 import { Players } from "../components/ProgressionRoll";
+import { GroupMail } from "../components/GroupMail";
 import { Docs, PrintHost } from "../components/ProgressionViews";
 import { Diag } from "../components/ProgressionDiag";
 import { Goals } from "../components/ProgressionGoals";
@@ -142,6 +143,7 @@ export default function Progression() {
             <div className="grid gap-4">
               <div className="rounded-xl border border-line bg-white p-4"><Schedule days={g.days || []} onChange={days} /></div>
               <Players g={g} upd={upd} others={groups.filter((x) => x.id !== g.id).map((x) => ({ id: x.id, name: x.name }))} onTransfer={transfer} />
+              <GroupMail g={g} upd={upd} />
               <details className="rounded-xl border border-line bg-white p-4"><summary className="cursor-pointer font-bold">Informations du groupe (niveau, durée, horaire…)</summary><div className="mt-3"><GroupHead g={g} upd={upd} onDelete={remove} /></div></details>
             </div>)}
           {step === 2 && (

@@ -11,6 +11,7 @@ import { TournamentsModule } from "./tournaments/tournaments.module";
 import { ProfsModule } from "./profs/profs.module";
 import { DashboardModule } from "./dashboard/dashboard.module";
 import { ClubModule } from "./club/club.module";
+import { CourtsModule } from "./courts/courts.module";
 import { SponsorsModule } from "./sponsors/sponsors.module";
 import { FormsModule } from "./forms/forms.module";
 import { InscriptionsModule } from "./inscriptions/inscriptions.module";
@@ -23,7 +24,7 @@ import { SetupController } from "./setup/setup.controller";
 @Module({
   imports: [
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 120 }], skipIf: () => process.env.NODE_ENV === "test" && !process.env.TEST_THROTTLE }), // 120 requêtes par minute et par adresse
-    PrismaModule, CommonModule, AuthModule, PlayersModule, LessonsModule, VideosModule, TournamentsModule, ProfsModule, DashboardModule, ClubModule, SponsorsModule, InscriptionsModule, FormsModule, PosterDraftsModule, ProgressionsModule,
+    PrismaModule, CommonModule, AuthModule, PlayersModule, LessonsModule, VideosModule, TournamentsModule, ProfsModule, DashboardModule, ClubModule, CourtsModule, SponsorsModule, InscriptionsModule, FormsModule, PosterDraftsModule, ProgressionsModule,
   ],
   controllers: [SetupController, HealthController],
   providers: [

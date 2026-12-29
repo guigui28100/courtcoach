@@ -41,3 +41,7 @@ export function clashesWith(ev: PlanEvent, others: (PlanEvent & { id: string })[
   }
   return out;
 }
+
+// Cours habituels du club (placés chaque semaine dans le planning des profs) : [clé, nom, durée en minutes]
+export const COURSE_KINDS = ["ADULTES", "COMPETITION", "ECOLE", "BABY", "MINI", "EQUIPES"] as const;
+export const COURSE_LABEL: Record<string, string> = { ADULTES: "Cours adultes", COMPETITION: "Compétition jeunes", ECOLE: "École de tennis", BABY: "Baby tennis", MINI: "Mini tennis", EQUIPES: "Entraînement équipes" };

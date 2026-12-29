@@ -208,9 +208,10 @@ export class AuthService {
     await this.prisma.$transaction([
       this.prisma.video.deleteMany({ where: { ownerId: userId } }),
       this.prisma.lessonRequest.deleteMany({ where: { memberId: userId } }),
+      this.prisma.courtBooking.deleteMany({ where: { OR: [{ bookerId: userId }, { partnerId: userId }] } }),
       this.prisma.refreshToken.deleteMany({ where: { userId } }),
       this.prisma.playerAccess.deleteMany({ where: { userId } }),
-      this.prisma.user.update({ where: { id: userId }, data: { email: `supprime-${userId}@invalid`, firstName: null, lastName: null, birthYear: null, level: null, phone: null, clubMember: false, passwordHash: "-", deletedAt: new Date() } }),
+      this.prisma.user.update({ where: { id: userId }, data: { email: `supprime-${userId}@invalid`, firstName: null, lastName: null, birthYear: null, level: null, phone: null, clubMember: false, courtAccess: false, passwordHash: "-", deletedAt: new Date() } }),
     ]);
     forgetUser(userId);
     await this.audit.log(userId, "erase-account", "User", userId);

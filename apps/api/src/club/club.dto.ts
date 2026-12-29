@@ -2,7 +2,7 @@ import { Transform } from "class-transformer";
 import { Type } from "class-transformer";
 import { ValidateNested } from "class-validator";
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min } from "class-validator";
-import { BANDS, KINDS, MAX_PEOPLE, PEOPLE_ROLES } from "./club.constants";
+import { BANDS, COURSE_KINDS, KINDS, MAX_PEOPLE, PEOPLE_ROLES } from "./club.constants";
 
 const trim = ({ value }: { value: unknown }) => (typeof value === "string" ? value.trim() : value);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -54,7 +54,8 @@ export class ScheduleItemDto {
   @Matches(/^([01]\d|2[0-3]):[0-5]\d$/) start!: string;
   @Matches(/^([01]\d|2[0-3]):[0-5]\d$/) end!: string;
   @IsOptional() @Transform(trim) @IsString() @MaxLength(60) label?: string;
-  @IsOptional() @IsIn(["ADULTES", "COMPETITION", "ECOLE"]) kind?: string; // cours adultes, compétition jeunes, école de tennis
+  @IsOptional() @IsIn([...COURSE_KINDS]) kind?: string; // cours adultes, compétition jeunes, école de tennis, baby tennis, mini tennis, entraînement des équipes
+  @IsOptional() @IsArray() @ArrayMaxSize(4) @IsInt({ each: true }) @Min(1, { each: true }) @Max(4, { each: true }) courts?: number[]; // terrains occupés par ce cours (1 à 4)
 }
 export class ScheduleDto {
   @IsArray() @ArrayMaxSize(40) @ValidateNested({ each: true }) @Type(() => ScheduleItemDto) items!: ScheduleItemDto[];

@@ -207,7 +207,7 @@ export type Reach = "oui" | "part" | "non";
 export type After = { reach?: Partial<Record<Domain, Reach>>; hard?: string; wins?: string; indiv?: string; best?: string; rework?: string };
 export type Session = { kind: "bilan" | "etape" | "jeu" | "theme"; theme: string; title: string; skills: string; fil: string; why: string; note: string; done: boolean; obj?: Objectives; blocks?: Block[]; mat?: string; rating?: 1 | 2 | 3; redo?: boolean; date?: string; ready?: boolean; gl?: string[]; after?: After };
 export type Attend = "p" | "a" | "r" | "e"; // présent · absent · en retard · excusé
-export type Group = { id: string; name: string; level: string; size: number; minutes: number; players?: string[]; appel?: Record<string, Record<string, Attend>>; bilan: Record<string, number>; notes: string; sessions: Session[];
+export type Group = { id: string; name: string; level: string; size: number; minutes: number; players?: string[]; emails?: string[]; appel?: Record<string, Record<string, Attend>>; bilan: Record<string, number>; notes: string; sessions: Session[];
   teacher?: string; age?: string; slot?: string; days?: CourseDay[]; season?: string; diag?: Record<string, number>; diagObs?: Partial<Record<Domain, string>>; playerObs?: Record<string, string>; goals?: AnnualGoal[]; validated?: boolean; checks?: Record<string, Check> };
 export type CourseDay = { d: string; from: string; to: string };
 export const WEEKDAYS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];

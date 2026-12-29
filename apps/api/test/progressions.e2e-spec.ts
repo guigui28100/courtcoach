@@ -78,6 +78,13 @@ describe("Progression des séances (privée au prof)", () => {
     expect(back.players[0]).toBe("Léa"); expect((await A.prof2.get("/api/progressions").expect(200)).body.groups).toEqual([]);
   });
 
+  it("les adresses e-mail du groupe sont nettoyées, dédoublonnées et réservées au prof", async () => {
+    const mails = ["Parent1@Exemple.fr", "parent1@exemple.fr", "pas une adresse", "x@y", "<b>@x.fr", "parent2@exemple.fr", ...Array.from({ length: 70 }, (_, i) => `p${i}@exemple.fr`)];
+    const g = (await A.prof1.put("/api/progressions").set(ORIGIN).send({ data: { groups: [{ id: "g1", name: "G", players: ["Léa"], emails: mails, sessions: [] }] } }).expect(200)).body.groups[0];
+    expect(g.emails.slice(0, 2)).toEqual(["parent1@exemple.fr", "parent2@exemple.fr"]); expect(g.emails.length).toBe(60); expect(g.emails.some((x: string) => x.includes(" ") || x.includes("<"))).toBe(false);
+    expect((await A.prof2.get("/api/progressions").expect(200)).body.groups).toEqual([]);
+  });
+
   it("le cycle complet est gardé et nettoyé : groupe, diagnostic, objectifs, séance, appel avec retard, bilans", async () => {
     const g = { id: "g1", name: "Orange", level: "Orange", players: ["Léa", "Tom"], appel: { "2026-11-20": { Léa: "r", Tom: "x" } }, teacher: "Guillaume", age: "8-9 ans", slot: "mardi 17 h", season: "2026-2027",
       diag: { t_cd: 1, t_rv: 9, zz: 2 }, diagObs: { tech: "ok", bad: "x" }, playerObs: { Léa: "forte", Inconnu: "x" },

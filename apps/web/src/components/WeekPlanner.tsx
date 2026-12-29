@@ -2,23 +2,19 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { get, put } from "../api";
 import { adultName, Lesson, todayIso } from "../types";
 import { ClubEvent, colorOf, kindOf as evKind, titleOf } from "../clubPlan";
-import { check, clashing, CourseKind, DAY_END, DAY_START, DURATION, endOf, hm, hmFull, PlanBlock, snap, STEP, toMin, toTime } from "../weekPlan";
+import { check, clashing, COURSE_KINDS, COURTS, courtsText, CourseKind, DAY_END, DAY_START, DURATION, endOf, hm, hmFull, PlanBlock, snap, STEP, surfaceOf, toMin, toTime } from "../weekPlan";
 
 const DAYS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
 const ROW = 28; // hauteur dessinée d'une demi-heure (en pixels) : 1 h 30 = 3 unités = 84 px
 const ROWS = (DAY_END - DAY_START) / STEP;
 const px = (minutes: number) => (minutes / STEP) * ROW;
 
-// Les 3 types de cours du club qu'on glisse dans le planning (les cours particuliers apparaissent tout seuls dans l'agenda)
-const KINDS: { k: CourseKind; label: string; bg: string }[] = [
-  { k: "ADULTES", label: "Cours adultes", bg: "#2f5f9e" },
-  { k: "COMPETITION", label: "Compétition jeunes", bg: "#6f4b9e" },
-  { k: "ECOLE", label: "École de tennis", bg: "#c2561f" },
-];
+// Les types de cours du club qu'on glisse dans le planning (les cours particuliers apparaissent tout seuls dans l'agenda)
+const KINDS = COURSE_KINDS;
 const kindOf = (k?: CourseKind) => KINDS.find((x) => x.k === k);
 const dur = (k: CourseKind) => (DURATION[k] % 60 ? `${Math.floor(DURATION[k] / 60)} h ${DURATION[k] % 60}` : `${DURATION[k] / 60} h`);
 
-interface Saved { weekday: number; start: string; end: string; label: string; kind?: string }
+interface Saved { weekday: number; start: string; end: string; label: string; kind?: string; courts?: number[] }
 interface Drag { kind: CourseKind; id?: string; offY: number; x: number; y: number; sx: number; sy: number; moved: boolean }
 const addD = (date: string, n: number) => new Date(new Date(`${date}T12:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
 const mondayOf = (date: string) => addD(date, -((new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7));
@@ -32,6 +28,7 @@ export function WeekPlanner({ id, name }: { id: string; name: string }) {
   const [blocks, setBlocks] = useState<PlanBlock[]>([]);
   const [ready, setReady] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null); // cours dont on règle le nom et les terrains
   const [pick, setPick] = useState<CourseKind | null>(null); // type choisi par un simple toucher : on touche ensuite le planning
   const [drag, setDrag] = useState<Drag | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -52,7 +49,7 @@ export function WeekPlanner({ id, name }: { id: string; name: string }) {
 
   useEffect(() => {
     get<Saved[]>(`/club/schedule/${id}`).then((list) => {
-      setBlocks(list.map((c) => ({ id: newId(), weekday: c.weekday, start: toMin(c.start), end: toMin(c.end), label: c.label, kind: kindOf(c.kind as CourseKind) ? (c.kind as CourseKind) : undefined })));
+      setBlocks(list.map((c) => ({ id: newId(), weekday: c.weekday, start: toMin(c.start), end: toMin(c.end), label: c.label, courts: c.courts ?? [], kind: kindOf(c.kind as CourseKind) ? (c.kind as CourseKind) : undefined })));
       setReady(true);
     }).catch((e) => setMsg({ ok: false, text: (e as Error).message }));
   }, [id]);
@@ -70,10 +67,11 @@ export function WeekPlanner({ id, name }: { id: string; name: string }) {
   function place(kind: CourseKind, at: { weekday: number; start: number }, ignoreId?: string) {
     const v = verdict(kind, at, ignoreId);
     if (!v.ok) { setMsg({ ok: false, text: `${v.reason} Rien n'a changé.` }); return; }
-    const end = endOf(at.start, kind);
-    setBlocks((b) => (ignoreId ? b.map((x) => (x.id === ignoreId ? { ...x, weekday: at.weekday, start: at.start, end } : x)) : [...b, { id: newId(), weekday: at.weekday, start: at.start, end, kind, label: kindOf(kind)!.label }]));
+    const end = endOf(at.start, kind), nid = newId();
+    setBlocks((b) => (ignoreId ? b.map((x) => (x.id === ignoreId ? { ...x, weekday: at.weekday, start: at.start, end } : x)) : [...b, { id: nid, weekday: at.weekday, start: at.start, end, kind, label: kindOf(kind)!.label, courts: [] }]));
+    if (!ignoreId) setEditing(nid); // un cours qu'on vient de poser : on choisit tout de suite ses terrains
     setDirty(true);
-    setMsg({ ok: true, text: `${kindOf(kind)!.label} : ${DAYS[at.weekday].toLowerCase()} de ${hm(at.start)} à ${hm(end)}. Pense à enregistrer.` });
+    setMsg({ ok: true, text: `${kindOf(kind)!.label} : ${DAYS[at.weekday].toLowerCase()} de ${hm(at.start)} à ${hm(end)}.${ignoreId ? "" : " Choisis ses terrains ci-dessous."} Pense à enregistrer.` });
   }
 
   function begin(e: React.PointerEvent, kind: CourseKind, blockId?: string, offY = 0) {
@@ -92,7 +90,7 @@ export function WeekPlanner({ id, name }: { id: string; name: string }) {
       window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", cancel);
       const c = dragRef.current; dragRef.current = null; setDrag(null);
       if (!c) return;
-      if (!c.moved) { if (!c.id) setPick((p) => (p === c.kind ? null : c.kind)); return; } // un simple toucher choisit le type
+      if (!c.moved) { if (!c.id) setPick((p) => (p === c.kind ? null : c.kind)); else setEditing((e) => (e === c.id ? null : c.id!)); return; } // un simple toucher choisit le type, ou ouvre le réglage d'un cours déjà posé
       const at = locate(ev.clientX, ev.clientY, c.offY);
       if (!at) { setMsg({ ok: false, text: "Dépose le cours dans une colonne de jour du planning. Rien n'a changé." }); return; }
       place(c.kind, at, c.id);
@@ -111,13 +109,13 @@ export function WeekPlanner({ id, name }: { id: string; name: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drag]);
 
-  function remove(b: PlanBlock) { setBlocks((x) => x.filter((y) => y.id !== b.id)); setDirty(true); setMsg({ ok: true, text: `« ${b.label || "Cours"} » retiré. Pense à enregistrer.` }); }
+  function remove(b: PlanBlock) { setBlocks((x) => x.filter((y) => y.id !== b.id)); if (editing === b.id) setEditing(null); setDirty(true); setMsg({ ok: true, text: `« ${b.label || "Cours"} » retiré. Pense à enregistrer.` }); }
 
   async function save() {
     setMsg(null);
     const bad = clashing(blocks);
     if (bad.size) { setMsg({ ok: false, text: "Deux cours se chevauchent (cadre rouge) : déplace ou supprime l'un des deux avant d'enregistrer." }); return; }
-    const items: Saved[] = blocks.map((b) => ({ weekday: b.weekday, start: toTime(b.start), end: toTime(b.end), label: b.label, ...(b.kind ? { kind: b.kind } : {}) }));
+    const items: Saved[] = blocks.map((b) => ({ weekday: b.weekday, start: toTime(b.start), end: toTime(b.end), label: b.label, ...(b.kind ? { kind: b.kind } : {}), ...(b.courts.length ? { courts: b.courts } : {}) }));
     try { await put(`/club/schedule/${id}`, { items }); setDirty(false); setMsg({ ok: true, text: "Enregistré Il le voit dans « Ton agenda »." }); } catch (x) { setMsg({ ok: false, text: (x as Error).message }); }
   }
 
@@ -178,10 +176,11 @@ export function WeekPlanner({ id, name }: { id: string; name: string }) {
                   return (
                     <div key={b.id} onPointerDown={t ? (e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); begin(e, b.kind!, b.id, e.clientY - r.top); } : undefined}
                       className={"absolute inset-x-0.5 overflow-hidden rounded px-1.5 py-1 text-xs font-semibold text-white shadow " + (t ? "cursor-grab active:cursor-grabbing" : "") + (moving ? " opacity-30" : "")}
-                      style={{ top: px(b.start - DAY_START), height: px(b.end - b.start) - 2, background: t?.bg ?? "#6b6455", outline: bad.has(b.id) ? "3px solid #d92d20" : "none", outlineOffset: -1, touchAction: t ? "none" : "auto" }}
+                      style={{ top: px(b.start - DAY_START), height: px(b.end - b.start) - 2, background: t?.bg ?? "#6b6455", outline: bad.has(b.id) ? "3px solid #d92d20" : editing === b.id ? "3px solid #17140f" : "none", outlineOffset: -1, touchAction: t ? "none" : "auto" }}
                       aria-label={`${b.label || "Cours"}, ${d}, de ${hm(b.start)} à ${hm(b.end)}`}>
                       <span className="block pr-4 leading-tight">{b.label || "Cours"}</span>
                       <span className="block font-normal opacity-95">{hm(b.start)} – {hm(b.end)}</span>
+                      {t && <span className="block font-normal opacity-95">{b.courts.length ? courtsText(b.courts) : "⚠ terrains ?"}</span>}
                       <button type="button" aria-label={`Supprimer ${b.label || "ce cours"} du ${d.toLowerCase()} à ${hm(b.start)}`} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); remove(b); }}
                         className="absolute right-0.5 top-0.5 grid size-5 place-items-center rounded bg-black/30 text-[11px] leading-none text-white hover:bg-black/60">✕</button>
                     </div>
@@ -206,6 +205,28 @@ export function WeekPlanner({ id, name }: { id: string; name: string }) {
         </div>
       )}
 
+      {(() => {
+        const b = blocks.find((x) => x.id === editing);
+        if (!b) return null;
+        const set = (patch: Partial<PlanBlock>) => { setBlocks((all) => all.map((x) => (x.id === b.id ? { ...x, ...patch } : x))); setDirty(true); };
+        const t = kindOf(b.kind);
+        return (
+          <div className="grid gap-3 rounded border-2 border-ink bg-white p-3" role="group" aria-label={`Réglage du cours : ${b.label}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2"><b>Régler ce cours ({DAYS[b.weekday].toLowerCase()}, {hm(b.start)} – {hm(b.end)})</b><button type="button" className="btn-outline btn-sm bg-white hover:bg-ink hover:text-white" onClick={() => setEditing(null)}>Terminé</button></div>
+            <label className="grid gap-1 text-sm font-semibold">Nom du groupe (facultatif) <input className="font-normal" maxLength={60} value={b.label} onChange={(e) => set({ label: e.target.value })} placeholder={t?.label ?? "Cours"} /></label>
+            <fieldset className="m-0 grid gap-1 border-0 p-0"><legend className="p-0 text-sm font-semibold">Sur quels terrains ? <span className="font-normal text-muted">Ils seront bloqués à la réservation des adhérents.</span></legend>
+              <div className="flex flex-wrap gap-2">
+                {COURTS.map((c) => {
+                  const on = b.courts.includes(c);
+                  return <label key={c} className={"flex cursor-pointer items-center gap-2 rounded border-2 px-3 py-2 text-sm font-semibold " + (on ? "border-ink bg-[#efe4c8]" : "border-line bg-white")}><input type="checkbox" className="size-5" checked={on} onChange={() => set({ courts: on ? b.courts.filter((x) => x !== c) : [...b.courts, c].sort() })} />Court {c} <span className="font-normal text-muted">{surfaceOf(c)}</span></label>;
+                })}
+              </div>
+            </fieldset>
+            {!b.courts.length && <p className="m-0 text-sm font-semibold text-[#8a6200]">Sans terrain choisi, ce cours ne bloque rien dans la réservation.</p>}
+          </div>
+        );
+      })()}
+      {ready && blocks.some((b) => b.kind && !b.courts.length) && <p role="status" className="m-0 text-sm font-semibold text-[#8a6200]">⚠ {blocks.filter((b) => b.kind && !b.courts.length).length} cours sans terrain choisi : touche-le pour indiquer ses terrains.</p>}
       {blocks.some((b) => privClash(b)) && <p role="status" className="m-0 rounded border-2 border-[#c9ac00] bg-[#fff8d6] p-2 text-sm font-semibold text-[#5c4300]">Cette semaine, un cours du club tombe en même temps qu'un cours particulier ({blocks.filter((b) => privClash(b)).map((b) => `${DAYS[b.weekday].toLowerCase()} ${hm(b.start)}`).join(", ")}). Rien n'est bloqué : à toi de voir.</p>}
       {preview && !preview.ok && <p role="alert" className="m-0 rounded border-2 border-bad bg-[#fdf0ee] p-2 text-sm font-semibold text-bad">{preview.reason} Si tu lâches ici, rien ne sera placé.</p>}
       {drag && (

@@ -520,6 +520,7 @@ export class VideosService {
     const g = lessonIds.length ? await this.prisma.lessonRequest.deleteMany({ where: { id: { in: lessonIds } } }) : { count: 0 };
     // tournois amicaux des animations : 12 mois sans modification
     const old = new Date(now.getTime() - 365 * 24 * 3600 * 1000).toISOString();
+    const terrains = await this.prisma.courtBooking.deleteMany({ where: { date: { lt: new Date(now.getTime() - 365 * 24 * 3600 * 1000).toISOString().slice(0, 10) } } }); // réservations de terrains : 12 mois
     const parties = (await this.prisma.clubSetting.findMany({ where: { key: { startsWith: "tournoi:" } } })).filter((r) => { const u = (r.value as { updatedAt?: string } | null)?.updatedAt; return !u || u < old; });
     if (parties.length) await this.prisma.clubSetting.deleteMany({ where: { key: { in: parties.map((r) => r.key) } } });
     // progressions de séances des profs : 12 mois sans modification
@@ -528,6 +529,6 @@ export class VideosService {
     // inscriptions des adhérents (noms, naissances, contacts) : effacées 18 mois après leur réception
     const ins = await this.prisma.registration.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 548 * 24 * 3600 * 1000) } } });
     const frm = await this.prisma.formResponse.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 548 * 24 * 3600 * 1000) } } }); // réponses aux formulaires libres : 18 mois
-    return { expired: a.count, incomplete: b.count, journal: c.count, tournois: d.count, sessions: e.count, invitations: f.count, cours: g.count, affiches: h.count, parties: parties.length, progressions: progs.length, inscriptions: ins.count, formulaires: frm.count };
+    return { expired: a.count, incomplete: b.count, journal: c.count, tournois: d.count, sessions: e.count, invitations: f.count, cours: g.count, affiches: h.count, parties: parties.length, terrains: terrains.count, progressions: progs.length, inscriptions: ins.count, formulaires: frm.count };
   }
 }
