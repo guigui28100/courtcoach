@@ -106,7 +106,8 @@ export class PlayersService {
     for (const [k, v] of entries) {
       if (!/^[a-z0-9_-]{1,30}$/i.test(k) || typeof v !== "string") throw new BadRequestException("Champ invalide");
       const t = v.replace(/\r/g, "").trim();
-      if (t.length > 1500) throw new BadRequestException("Texte trop long (1 500 caractères)");
+      const max = /^(prog|real)T[123]$/.test(k) ? 3500 : 1500; // calendriers semaine par semaine
+      if (t.length > max) throw new BadRequestException(`Texte trop long (${max} caractères)`);
       if (t) fields[k] = t;
     }
     const key = this.ficheKey(id, season);
