@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Disponibilités +35 ans messieurs</title>
+<style>
+:root{--ink:#16202e;--bg:#f4f1ea;--card:#fffdf8;--line:#dcd5c5;--muted:#5d626b;--champ:#9a7a3c;--ok:#2e7d4f;--ok-bg:#dcefe2;--no:#b3261e;--no-bg:#f8dcd8;--may:#8a5a00;--may-bg:#fbf0d2;--home:#2e7d4f;--away:#b8471f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;padding-bottom:110px}
+.top{background:var(--ink);color:#f4f1ea;padding:22px 16px 18px}
+.top h1{margin:0;font:600 24px/1.15 Georgia,"Times New Roman",serif}
+.top p{margin:6px 0 0;color:#cfc8b6;font-size:14px}
+.wrap{max-width:640px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px;margin-bottom:12px}
+label{display:block;font-weight:600;margin-bottom:6px}
+input[type=text]{width:100%;font:inherit;padding:12px;border:1px solid var(--line);border-radius:4px;background:#fff;color:var(--ink)}
+.hint{color:var(--muted);font-size:13px;margin:6px 0 0}
+h2{font:600 19px/1.2 Georgia,serif;margin:22px 0 4px}
+.sub{color:var(--muted);font-size:14px;margin:0 0 10px}
+.match .head{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.date{font-weight:700}
+.opp{margin:2px 0 0}
+.tag{display:inline-block;font-size:12px;font-weight:700;color:#fff;border-radius:3px;padding:3px 8px;white-space:nowrap}
+.tag.home{background:var(--home)}.tag.away{background:var(--away)}
+.place{color:var(--muted);font-size:13px;margin:4px 0 0}
+.choices{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.choices button{font:inherit;font-weight:600;padding:12px 4px;border:2px solid var(--line);border-radius:4px;background:#fff;color:var(--ink);cursor:pointer;min-height:48px}
+.choices button[aria-pressed="true"].y{background:var(--ok-bg);border-color:var(--ok);color:#17532f}
+.choices button[aria-pressed="true"].n{background:var(--no-bg);border-color:var(--no);color:#7d1a14}
+.choices button[aria-pressed="true"].m{background:var(--may-bg);border-color:var(--may);color:var(--may)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--champ);outline-offset:2px}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--ink);padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;justify-content:center}
+.bar button{font:inherit;font-weight:700;border:0;border-radius:4px;padding:13px 16px;cursor:pointer;min-height:48px}
+.send{background:#25d366;color:#0b2e17;flex:1 1 auto;max-width:360px}
+.copy{background:#f4f1ea;color:var(--ink)}
+.bar button:disabled{opacity:.45;cursor:not-allowed}
+.msg{font-size:14px;margin:0 auto;max-width:640px;padding:0 16px 8px;color:var(--muted)}
+.err{color:var(--no);font-weight:600}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>Disponibilités · +35 ans messieurs</h1>
+  <p>Tennis Club Houdan · rencontres de janvier à avril 2027</p>
+</div>
+<div class="wrap">
+  <div class="card">
+    <label for="prenom">Ton prénom</label>
+    <input id="prenom" type="text" autocomplete="given-name" maxlength="40" placeholder="ex. Paul">
+    <p class="hint">Pour chaque rencontre, touche ✅ si tu es dispo, ❌ si tu ne l'es pas, ❓ si tu ne sais pas encore. Puis touche le bouton vert en bas : WhatsApp s'ouvre avec ta réponse déjà écrite, tu choisis le groupe et tu envoies.</p>
+  </div>
+  <div id="list"></div>
+  <p class="hint">Rien n'est enregistré sur Internet par cette page : ta réponse ne part que lorsque tu l'envoies toi-même sur WhatsApp. Tes choix restent seulement dans ton téléphone.</p>
+</div>
+<div id="msg" class="msg" role="status" aria-live="polite"></div>
+<div class="bar">
+  <button id="send" class="send" type="button" disabled>Envoyer sur WhatsApp</button>
+  <button id="copy" class="copy" type="button" disabled>Copier</button>
+</div>
+<script src="dispo-35-messieurs.js"></script>
+</body>
+</html>
