@@ -526,9 +526,12 @@ export class VideosService {
     // progressions de séances des profs : 12 mois sans modification
     const progs = (await this.prisma.clubSetting.findMany({ where: { key: { startsWith: "prog:" } } })).filter((r) => { const u = (r.value as { updatedAt?: string } | null)?.updatedAt; return !u || u < old; });
     if (progs.length) await this.prisma.clubSetting.deleteMany({ where: { key: { in: progs.map((r) => r.key) } } });
+    // disponibilités des joueurs pour les matchs (prénom + réponses) : 12 mois sans modification
+    const dispo = (await this.prisma.clubSetting.findMany({ where: { key: { startsWith: "dispo:" } } })).filter((r) => { const u = (r.value as { updatedAt?: string } | null)?.updatedAt; return !u || u < old; });
+    if (dispo.length) await this.prisma.clubSetting.deleteMany({ where: { key: { in: dispo.map((r) => r.key) } } });
     // inscriptions des adhérents (noms, naissances, contacts) : effacées 18 mois après leur réception
     const ins = await this.prisma.registration.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 548 * 24 * 3600 * 1000) } } });
     const frm = await this.prisma.formResponse.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 548 * 24 * 3600 * 1000) } } }); // réponses aux formulaires libres : 18 mois
-    return { expired: a.count, incomplete: b.count, journal: c.count, tournois: d.count, sessions: e.count, invitations: f.count, cours: g.count, affiches: h.count, parties: parties.length, terrains: terrains.count, progressions: progs.length, inscriptions: ins.count, formulaires: frm.count };
+    return { expired: a.count, incomplete: b.count, journal: c.count, tournois: d.count, sessions: e.count, invitations: f.count, cours: g.count, affiches: h.count, parties: parties.length, terrains: terrains.count, progressions: progs.length, disponibilites: dispo.length, inscriptions: ins.count, formulaires: frm.count };
   }
 }

@@ -33,6 +33,8 @@ const InscriptionPage = lazy(() => import("./pages/Inscription"));
 const TournoiCours = lazy(() => import("./pages/TournoiCours"));
 const Formulaires = lazy(() => import("./pages/Formulaires"));
 const FormPublic = lazy(() => import("./pages/FormPublic"));
+const DispoPublic = lazy(() => import("./pages/DispoPublic"));
+const Dispo = lazy(() => import("./pages/Dispo"));
 const TournoiPage = lazy(() => import("./pages/Tournoi"));
 const TournamentReportPrint = lazy(() => import("./pages/TournamentReportPrint"));
 const TrainerPreview = lazy(() => import("./pages/TrainerPreview"));
@@ -79,6 +81,8 @@ export default function App() {
         <Route path="/inscription" element={<InscriptionPage />} />
         <Route path="/tournoi-cours" element={<Guard roles={["COACH", "TRAINER"]}><TournoiCours /></Guard>} />
         <Route path="/f/:slug" element={<FormPublic />} />
+        <Route path="/dispo/:slug" element={<DispoPublic />} />
+        <Route path="/coach/dispo" element={<Guard roles={["COACH"]}><Dispo /></Guard>} />
         <Route path="/coach/formulaires" element={<Guard roles={["COACH"]}><Formulaires /></Guard>} />
         <Route path="/coach/inscriptions" element={<Navigate to="/coach/formulaires" replace />} />
         <Route path="/coach/stage" element={<Guard roles={["COACH"]}><StagePage /></Guard>} />

@@ -17,6 +17,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: "/coach/cours-club", label: "Cours du club", short: "Cours club", icon: "cal" },
     { to: "/coach/terrains", label: "Terrains", short: "Terrains", icon: "cal" },
     { to: "/coach/formulaires", label: "Formulaires", short: "Formulaires", icon: "book" },
+    { to: "/coach/dispo", label: "Disponibilités matchs", short: "Dispos", icon: "users" },
     { to: "/coach/stage", label: "Stage · présences", short: "Stage", icon: "cal" },
     { to: "/progression", label: "Mes cours", short: "Cours", icon: "book" },
     { to: "/tournoi-cours", label: "Tournoi du cours", short: "Tournoi", icon: "star" },

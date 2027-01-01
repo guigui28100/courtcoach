@@ -100,3 +100,9 @@ Mise à jour du 23/12/2026 : chaque groupe peut aussi garder une liste d'ADRESSE
 - Données : textes écrits par le coach ou l'entraîneur (synthèse, priorités, objectifs) + données déjà présentes dans la fiche (évaluations, objectifs, matchs). Jamais la santé ni les notes privées.
 - Accès : le coach et les entraîneurs de CE joueur seulement (403 pour familles, adultes, jeunes). Test `fiche.e2e-spec.ts`.
 - Conservation : table `ClubSetting` (clé `fiche:<joueur>:<saison>`) ; effacée avec la fiche du joueur. Décidé avec le coach le 29/12/2026.
+
+## Disponibilités des joueurs pour les matchs par équipes
+- Finalité : permettre au capitaine (le coach) de savoir qui est disponible pour chaque rencontre d'une équipe d'adultes (ex. +35 ans messieurs), sans recopier des messages.
+- Données : le PRÉNOM que le joueur écrit lui-même et sa réponse (dispo, pas dispo, peut-être) pour chaque rencontre, avec l'heure de la dernière réponse. Jamais de nom de famille, de téléphone ni d'e-mail. La page est publique (lien reçu sur WhatsApp), sans compte ; un joueur ne voit jamais les réponses des autres.
+- Accès : lecture et suppression par le COACH seul (403 pour président, bureau, entraîneurs, adultes, familles). Envoi public limité à 20 par minute et par adresse, 60 joueurs au plus par équipe. Test `dispo.e2e-spec.ts`.
+- Conservation : table `ClubSetting` (clé `dispo:<sondage>:<prénom>`) ; effacée par le coach à tout moment et automatiquement 12 mois après la dernière modification. Le fichier de suivi (.csv) est fabriqué dans le navigateur du coach. Décidé avec le coach le 1/1/2027.
